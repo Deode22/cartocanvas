@@ -403,7 +403,7 @@ class CartoMap:
             return
         x0, y0, x1, y1 = layout.zona_mm("banda_titulo")
         rect_fig(fig, x0, y0, x1, y1, fc=estilo.color_corporativo,
-                 ec=estilo.color_corporativo)
+                 ec=estilo.color_corporativo, zorder=1)
         yc = (y0 + y1) / 2
         if titulo:
             texto_fig(fig, x0 + 3, y0 + (y1 - y0) * 0.62, titulo,

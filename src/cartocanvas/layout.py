@@ -24,6 +24,11 @@ from .exceptions import LayoutError
 from .styles import Estilo
 
 
+_TRAMOS_REDONDOS = sorted(
+    f * 10**k for k in range(0, 10) for f in (1, 2, 5)
+)
+
+
 def _layout(fig) -> "Layout":
     layout = getattr(fig, "cc_layout", None)
     if layout is None:
@@ -305,15 +310,17 @@ def barra_escala(
     *,
     ancho_max_mm: float = ANCHO_MAX_BARRA_MM,
 ):
-    """Barra de 4 segmentos con tramo multiplo de 100 m, centrada en x.
+    """Barra de 4 segmentos con tramo redondo y ancho estable, centrada en x.
 
-    Etiquetas 0, 100, 200, 300, 400... El tramo se elige cercano a
-    ``TRAMO_OBJETIVO_SEG_MM`` mm y se reduce hasta caber en ``ancho_max_mm``.
+    El tramo se elige como el menor multiplo redondo (1, 2, 5 x 10^k metros)
+    cuyo segmento mide al menos ``TRAMO_OBJETIVO_SEG_MM`` mm, de modo que las
+    etiquetas no se solapen y la barra ocupe siempre un ancho parecido
+    (independientemente de la escala del plano).
     """
-    objetivo = TRAMO_OBJETIVO_SEG_MM
-    seg = 100 * max(1, round(objetivo / 1000 * escala / 100))
-    while 4 * seg / escala * 1000 > ancho_max_mm and seg > 100:
-        seg -= 100
+    objetivo = TRAMO_OBJETIVO_SEG_MM / 1000 * escala
+    seg = next((n for n in _TRAMOS_REDONDOS if n >= objetivo), _TRAMOS_REDONDOS[-1])
+    while 4 * seg / escala * 1000 > ancho_max_mm and seg > 1:
+        seg = seg // 2
     seg_mm = seg / escala * 1000
     x0 = x - 2 * seg_mm
     for i in range(4):

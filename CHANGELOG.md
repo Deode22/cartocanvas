@@ -5,6 +5,10 @@
 - Rendimiento: cache persistente de teselas XYZ (contextily) y descarga
   paralela de teselas y WMS. La generacion pasa de ~90 s a ~7-10 s con la
   cache caliente.
+- Correccion: el rectangulo de la banda de titulo tapaba titulo, subtitulo,
+  empresa y fecha (zorder del fondo por encima del texto).
+- Suite de tests de ejemplo en `examples/testing/` con orquestador
+  `examples/fulltest.py` (10 tests, 14 planos).
 
 ## [0.1.0] - 2026-08-08
 
