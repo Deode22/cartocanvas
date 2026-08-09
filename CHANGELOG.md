@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Rendimiento: cache persistente de teselas XYZ (contextily) y descarga
+  paralela de teselas y WMS. La generacion pasa de ~90 s a ~7-10 s con la
+  cache caliente.
+
 ## [0.1.0] - 2026-08-08
 
 - Version inicial: modulo `cartocanvas` para generar planos cartograficos

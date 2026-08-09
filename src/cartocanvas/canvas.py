@@ -16,6 +16,8 @@ from __future__ import annotations
 import datetime
 import logging
 import math
+import os
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -28,6 +30,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize
 from matplotlib.patches import Rectangle
+from rasterio.enums import Resampling
+from rasterio.warp import transform_bounds
 from xyzservices import TileProvider
 
 from . import crs as crs_mod
@@ -47,6 +51,7 @@ from .layers import (
     CapaBase,
     GeometriaDatos,
     RasterDatos,
+    _session,
     cargar_geometria,
     cargar_raster,
     fetch_wms,
@@ -62,6 +67,25 @@ from .styles import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Descarga paralela de teselas XYZ (contextily) y WMS.
+_N_CONEXIONES_XYZ = 6
+_N_WORKERS_WMS = 4
+_TILES_CACHE_DIR: str | None = None
+
+
+def _configurar_cache_tiles(cache_dir: str | None) -> None:
+    """Cache persistente de teselas XYZ (contextily la borra por defecto)."""
+    global _TILES_CACHE_DIR
+    raiz = cache_dir or os.path.join(
+        os.path.expanduser("~"), ".cache", "cartocanvas"
+    )
+    dir_tiles = os.path.join(raiz, "tiles")
+    if dir_tiles == _TILES_CACHE_DIR:
+        return
+    os.makedirs(dir_tiles, exist_ok=True)
+    cx.set_cache_dir(dir_tiles)
+    _TILES_CACHE_DIR = dir_tiles
 
 
 # ---------------------------------------------------------------------------
@@ -98,6 +122,18 @@ def _escala_y_extent(
     esc = next(e for e in ESCALAS if e >= esc)
     W, H = esc * w_mm / 1000, esc * h_mm / 1000
     return esc, (cxm - W / 2, cym - H / 2, cxm + W / 2, cym + H / 2)
+
+
+def _wms_tam(bbox) -> tuple[int, int] | None:
+    """Pixeles de una peticion WMS (~1.2 px/m, max 2500 px por lado)."""
+    x0, y0, x1, y1 = bbox
+    ancho_m, alto_m = x1 - x0, y1 - y0
+    if alto_m <= 0 or ancho_m <= 0:
+        return None
+    return (
+        max(1, min(2500, int(ancho_m * 1.2))),
+        max(1, min(2500, int(alto_m * 1.2))),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -254,6 +290,47 @@ class CartoMap:
                 if area is not None:
                     d.valor = f"{area:.2f} km²"
 
+    def _ext_situacion(self, zona, ext) -> tuple[float, float, float, float]:
+        """Extent del mapa de situacion (zona y escala fija)."""
+        x0, y0, x1, y1 = ext
+        cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
+        w_in, h_in = zona["w"] - 2, zona["h"] - 7
+        W = w_in / 1000 * self.escala_situacion
+        H = h_in / 1000 * self.escala_situacion
+        return (cx0 - W / 2, cy0 - H / 2, cx0 + W / 2, cy0 + H / 2)
+
+    def _precargar_wms(self, capas_principales, capas_situacion, crs_obj,
+                       ext, e2) -> dict:
+        """Descarga en paralelo las imagenes WMS de ambos mapas."""
+        tareas = [
+            (capa, ext) for capa in capas_principales if capa.tipo == "wms"
+        ] + [
+            (capa, e2) for capa in capas_situacion if capa.tipo == "wms"
+        ]
+        tareas = [(c, b) for c, b in tareas if _wms_tam(b)]
+        if not tareas:
+            return {}
+        if self.sesion is None:
+            self.sesion = _session()
+        imagenes: dict[tuple, Any] = {}
+        workers = min(_N_WORKERS_WMS, len(tareas))
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            pendientes = {}
+            for capa, bbox in tareas:
+                wpx, hpx = _wms_tam(bbox)
+                fut = pool.submit(
+                    fetch_wms, capa, bbox, crs_obj, wpx, hpx,
+                    self.cache_dir, self.sesion,
+                )
+                pendientes[fut] = (capa, bbox)
+            for fut in as_completed(pendientes):
+                capa, bbox = pendientes[fut]
+                try:
+                    imagenes[(id(capa), bbox)] = fut.result()
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("WMS no disponible (%s)", exc)
+        return imagenes
+
     # -- composicion ---------------------------------------------------------
 
     def _componer(self, layout, rasters, geometrias, crs_obj, ext, escala,
@@ -270,21 +347,28 @@ class CartoMap:
         capas_principales = self._capas(self.capas_principales, "principal")
         capas_situacion = self._capas(self.capas_situacion, "situacion")
 
+        filas = filas_leyenda(leyenda)
+        self._n_datos = 3 + len(self.datos)
+        self._n_leyenda = len(filas)
+        alturas = self._alturas_cajetin(layout)
+        filas_cajetin = layout.resolver_cajetin(alturas)
+        e2 = self._ext_situacion(filas_cajetin["situacion"], ext)
+        imagenes_wms = self._precargar_wms(
+            capas_principales, capas_situacion, crs_obj, ext, e2
+        )
+
         self._dibujar_banda_titulo(fig, layout, estilo)
 
         ax_mapa = layout.fig_axes(fig, *layout.zona_mm("mapa_principal"))
         self._dibujar_mapa_principal(
             fig, ax_mapa, capas_principales, rasters, geometrias,
-            crs_obj, ext, estilo, layout,
+            crs_obj, ext, estilo, layout, imagenes_wms,
         )
 
-        filas = filas_leyenda(leyenda)
-        self._n_datos = 3 + len(self.datos)
-        self._n_leyenda = len(filas)
-        alturas = self._alturas_cajetin(layout)
         self._dibujar_cajetin(
-            fig, layout, alturas, crs_obj, ext, escala, area,
+            fig, layout, filas_cajetin, crs_obj, ext, escala, area,
             filas, leyenda, capas_situacion, rasters, geometrias, estilo,
+            e2, imagenes_wms,
         )
         return fig
 
@@ -336,8 +420,38 @@ class CartoMap:
         texto_fig(fig, x1 - 3, yc - 2, fecha, size=6.5, color="#cdd7ea",
                   ha="right", family=estilo.fuente_cuerpo)
 
+    def _basemap_xyz(self, ax, capa: CapaBase, crs_obj, ext,
+                     *, zorder: int) -> None:
+        """Teselas XYZ con cache persistente y descarga paralela."""
+        _configurar_cache_tiles(self.cache_dir)
+        src = TileProvider(
+            name=capa.nombre or "base",
+            url=capa.url,
+            attribution=capa.atribucion or "",
+            tile_size=256, min_zoom=0, max_zoom=capa.max_zoom,
+        )
+        x0, y0, x1, y1 = ext
+        wl, wb, wr, wt = transform_bounds(crs_obj, "EPSG:3857", x0, y0, x1, y1)
+        img, extent_wm = cx.bounds2img(
+            wl, wb, wr, wt, source=src, zoom_adjust=capa.zoom_ajuste,
+            n_connections=_N_CONEXIONES_XYZ, use_cache=True,
+            wait=0, max_retries=2,
+        )
+        img, extent = cx.warp_tiles(
+            img, extent_wm, t_crs=crs_obj, resampling=Resampling.bilinear
+        )
+        if img.shape[2] == 1:
+            img = img[:, :, 0]
+        ax.imshow(
+            img, extent=(extent[0], extent[1], extent[2], extent[3]),
+            interpolation="bilinear", aspect=ax.get_aspect(), zorder=zorder,
+        )
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y0, y1)
+
     def _dibujar_mapa_principal(self, fig, ax, capas, rasters, geometrias,
-                                crs_obj, ext, estilo, layout) -> None:
+                                crs_obj, ext, estilo, layout,
+                                imagenes_wms=None) -> None:
         ax.set_xlim(ext[0], ext[2])
         ax.set_ylim(ext[1], ext[3])
         ax.set_aspect("equal")
@@ -346,24 +460,14 @@ class CartoMap:
         for capa in capas:
             if capa.tipo == "xyz":
                 try:
-                    src = TileProvider(
-                        name=capa.nombre or "base",
-                        url=capa.url,
-                        attribution=capa.atribucion or "",
-                        tile_size=256, min_zoom=0, max_zoom=capa.max_zoom,
-                    )
-                    cx.add_basemap(
-                        ax, crs=str(crs_obj), source=src, attribution=False,
-                        interpolation="bilinear", zorder=1,
-                        zoom_adjust=capa.zoom_ajuste,
-                    )
-                    ax.set_xlim(ext[0], ext[2])
-                    ax.set_ylim(ext[1], ext[3])
+                    self._basemap_xyz(ax, capa, crs_obj, ext, zorder=1)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Basemap XYZ no disponible (%s)", exc)
             elif capa.tipo == "wms":
                 try:
-                    self._dibujar_wms(ax, capa, ext, crs_obj, zorder=2)
+                    self._dibujar_wms(
+                        ax, capa, ext, crs_obj, zorder=2, imagenes=imagenes_wms
+                    )
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("WMS no disponible (%s)", exc)
 
@@ -377,17 +481,19 @@ class CartoMap:
         ax.set_xticks([])
         ax.set_yticks([])
 
-    def _dibujar_wms(self, ax, capa, bbox, crs_obj, *, zorder: int) -> None:
-        x0, y0, x1, y1 = bbox
-        ancho_m, alto_m = x1 - x0, y1 - y0
-        if alto_m <= 0 or ancho_m <= 0:
-            return
-        # ~1.2 px por metro, limitado para no pedir mosaicos gigantes
-        wpx = max(1, min(2500, int(ancho_m * 1.2)))
-        hpx = max(1, min(2500, int(alto_m * 1.2)))
-        img = fetch_wms(
-            capa, bbox, crs_obj, wpx, hpx, self.cache_dir, self.sesion
-        )
+    def _dibujar_wms(self, ax, capa, bbox, crs_obj, *, zorder: int,
+                     imagenes=None) -> None:
+        img = None
+        if imagenes is not None:
+            img = imagenes.get((id(capa), bbox))
+        if img is None:
+            tam = _wms_tam(bbox)
+            if tam is None:
+                return
+            wpx, hpx = tam
+            img = fetch_wms(
+                capa, bbox, crs_obj, wpx, hpx, self.cache_dir, self.sesion
+            )
         ax.imshow(
             img, extent=_ext_mpl(*bbox), origin="upper", zorder=zorder,
             interpolation="bilinear", alpha=capa.opacidad,
@@ -427,11 +533,9 @@ class CartoMap:
 
     # -- cajetin -------------------------------------------------------------
 
-    def _dibujar_cajetin(self, fig, layout, alturas, crs_obj, ext, escala,
-                         area, filas, leyenda, capas_situacion, rasters,
-                         geometrias, estilo) -> None:
-        filas_cajetin = layout.resolver_cajetin(alturas)
-
+    def _dibujar_cajetin(self, fig, layout, filas_cajetin, crs_obj, ext,
+                         escala, area, filas, leyenda, capas_situacion,
+                         rasters, geometrias, estilo, e2, imagenes_wms) -> None:
         # 1) Norte + escala (sin borde, centrados verticalmente)
         zona = filas_cajetin["norte_escala"]
         ax = layout.fig_axes(fig, zona["x0"], zona["y0"], zona["x1"], zona["y1"])
@@ -452,7 +556,7 @@ class CartoMap:
         # 4) Situacion (mismas capas de datos que el eje principal)
         self._dibujar_situacion(fig, layout, filas_cajetin["situacion"],
                                 crs_obj, ext, capas_situacion, rasters,
-                                geometrias, estilo)
+                                geometrias, estilo, e2, imagenes_wms)
 
         # 5) Fuentes
         self._dibujar_fuentes(fig, layout, filas_cajetin["fuentes"],
@@ -529,7 +633,8 @@ class CartoMap:
         ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="k", lw=0.4))
 
     def _dibujar_situacion(self, fig, layout, zona, crs_obj, ext,
-                           capas_situacion, rasters, geometrias, estilo) -> None:
+                           capas_situacion, rasters, geometrias, estilo,
+                           e2=None, imagenes_wms=None) -> None:
         zona_tit = dict(zona)
         if zona_tit.get("titulo"):
             zona_tit["titulo"] = zona_tit["titulo"].format(
@@ -539,10 +644,8 @@ class CartoMap:
 
         x0, y0, x1, y1 = ext
         cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
-        w_in, h_in = zona["w"] - 2, zona["h"] - 7
-        W = w_in / 1000 * self.escala_situacion
-        H = h_in / 1000 * self.escala_situacion
-        e2 = (cx0 - W / 2, cy0 - H / 2, cx0 + W / 2, cy0 + H / 2)
+        if e2 is None:
+            e2 = self._ext_situacion(zona, ext)
 
         ax = layout.fig_axes(fig, zona["x0"] + 1, zona["y0"] + 1,
                              zona["x1"] - 1, zona["y1"] - 6)
@@ -554,25 +657,16 @@ class CartoMap:
         for capa in capas_situacion:
             if capa.tipo == "xyz":
                 try:
-                    src = TileProvider(
-                        name=capa.nombre or "situacion",
-                        url=capa.url,
-                        attribution=capa.atribucion or "",
-                        tile_size=256, min_zoom=0, max_zoom=capa.max_zoom,
-                    )
-                    cx.add_basemap(
-                        ax, crs=str(crs_obj), source=src, attribution=False,
-                        interpolation="bilinear", zorder=1,
-                        zoom_adjust=capa.zoom_ajuste,
-                    )
-                    ax.set_xlim(e2[0], e2[2])
-                    ax.set_ylim(e2[1], e2[3])
+                    self._basemap_xyz(ax, capa, crs_obj, e2, zorder=1)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Relief del localizador no disponible (%s)",
                                    exc)
             elif capa.tipo == "wms":
                 try:
-                    self._dibujar_wms(ax, capa, e2, crs_obj, zorder=3)
+                    self._dibujar_wms(
+                        ax, capa, e2, crs_obj, zorder=3,
+                        imagenes=imagenes_wms,
+                    )
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("WMS del localizador no disponible (%s)",
                                    exc)
