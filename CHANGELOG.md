@@ -7,6 +7,11 @@
   cache caliente.
 - Correccion: el rectangulo de la banda de titulo tapaba titulo, subtitulo,
   empresa y fecha (zorder del fondo por encima del texto).
+- Correccion: la barra de escala elegia tramos con minimo de 100 m, por lo que
+  su ancho variaba mucho segun la escala del plano y las etiquetas se
+  solapaban. Ahora usa tramos redondos (1, 2, 5 x 10^k m) con espaciado
+  minimo en funcion del ancho de las etiquetas: la barra ocupa siempre un
+  ancho parecido y las cifras no se solapan.
 - Suite de tests de ejemplo en `examples/testing/` con orquestador
   `examples/fulltest.py` (10 tests, 14 planos).
 

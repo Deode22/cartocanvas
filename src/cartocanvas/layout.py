@@ -28,6 +28,17 @@ _TRAMOS_REDONDOS = sorted(
     f * 10**k for k in range(0, 10) for f in (1, 2, 5)
 )
 
+# Anchos medios de etiqueta a fontsize 5 (DejaVu Sans) y hueco minimo, en mm.
+_DIGITO_MM = 3.3 * 25.4 / 72.0
+_SUFIJO_MM = 7.1 * 25.4 / 72.0  # " m"
+_HUECO_MM = 1.0
+
+
+def _espaciado_minimo_mm(seg: int) -> float:
+    """Espaciado de segmento (mm) que evita el solape de etiquetas."""
+    n = len(str(4 * seg))
+    return (_DIGITO_MM * (2 * n) + _SUFIJO_MM) / 2 + _HUECO_MM
+
 
 def _layout(fig) -> "Layout":
     layout = getattr(fig, "cc_layout", None)
@@ -310,17 +321,25 @@ def barra_escala(
     *,
     ancho_max_mm: float = ANCHO_MAX_BARRA_MM,
 ):
-    """Barra de 4 segmentos con tramo redondo y ancho estable, centrada en x.
+    """Barra de 4 segmentos con tramo redondo, ancho estable y etiquetas
+    separadas, centrada en x.
 
     El tramo se elige como el menor multiplo redondo (1, 2, 5 x 10^k metros)
-    cuyo segmento mide al menos ``TRAMO_OBJETIVO_SEG_MM`` mm, de modo que las
-    etiquetas no se solapen y la barra ocupe siempre un ancho parecido
-    (independientemente de la escala del plano).
+    cuyo segmento mida al menos ``TRAMO_OBJETIVO_SEG_MM`` mm y deje hueco
+    entre las etiquetas, de modo que la barra ocupe un ancho parecido sea cual
+    sea la escala del plano.
     """
     objetivo = TRAMO_OBJETIVO_SEG_MM / 1000 * escala
-    seg = next((n for n in _TRAMOS_REDONDOS if n >= objetivo), _TRAMOS_REDONDOS[-1])
-    while 4 * seg / escala * 1000 > ancho_max_mm and seg > 1:
-        seg = seg // 2
+    seg = _TRAMOS_REDONDOS[-1]
+    for candidato in _TRAMOS_REDONDOS:
+        if candidato < objetivo:
+            continue
+        seg_mm = candidato / escala * 1000
+        if 4 * seg_mm > ancho_max_mm:
+            break
+        if seg_mm >= _espaciado_minimo_mm(candidato):
+            seg = candidato
+            break
     seg_mm = seg / escala * 1000
     x0 = x - 2 * seg_mm
     for i in range(4):
