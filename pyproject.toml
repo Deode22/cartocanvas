@@ -32,6 +32,7 @@ dependencies = [
     "pillow>=9.0",
     "shapely>=2.0",
     "geopandas>=0.14",
+    "mapbox-vector-tile>=1.2",
 ]
 
 [project.optional-dependencies]

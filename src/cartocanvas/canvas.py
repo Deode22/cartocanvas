@@ -28,7 +28,7 @@ matplotlib.use("Agg")
 import contextily as cx
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize
+from matplotlib.colors import BoundaryNorm, ListedColormap, Normalize, to_rgba
 from matplotlib.patches import Rectangle
 from rasterio.enums import Resampling
 from rasterio.warp import transform_bounds
@@ -52,9 +52,12 @@ from .layers import (
     GeometriaDatos,
     RasterDatos,
     _session,
+    _zoom_mvt,
     cargar_geometria,
     cargar_raster,
     fetch_wms,
+    fetch_xyzvectortiles,
+    reproyectar_rgba,
 )
 from .styles import (
     Estilo,
@@ -449,6 +452,29 @@ class CartoMap:
         ax.set_xlim(x0, x1)
         ax.set_ylim(y0, y1)
 
+    def _basemap_mvt(self, ax, capa: CapaBase, crs_obj, ext,
+                     *, zorder: int, w_mm: float, h_mm: float) -> None:
+        """Teselas vectoriales MVT con estilo, reproyectadas al CRS objetivo."""
+        x0, y0, x1, y1 = ext
+        wl, wb, wr, wt = transform_bounds(crs_obj, "EPSG:3857", x0, y0, x1, y1)
+        ancho_px = max(1, int(w_mm / 25.4 * self.dpi))
+        alto_px = max(1, int(h_mm / 25.4 * self.dpi))
+        zoom = _zoom_mvt(capa, (wl, wb, wr, wt), ancho_px, alto_px)
+        img, ext_m = fetch_xyzvectortiles(
+            capa, (wl, wb, wr, wt), zoom, self.cache_dir, self.sesion
+        )
+        ex0, ey0, ex1, ey1 = transform_bounds(
+            "EPSG:3857", crs_obj, ext_m[0], ext_m[1], ext_m[2], ext_m[3]
+        )
+        img = reproyectar_rgba(img, "EPSG:3857", ext_m, crs_obj,
+                               (ex0, ey0, ex1, ey1))
+        ax.imshow(
+            img, extent=_ext_mpl(ex0, ey0, ex1, ey1), origin="upper",
+            interpolation="bilinear", alpha=capa.opacidad, zorder=zorder,
+        )
+        ax.set_xlim(x0, x1)
+        ax.set_ylim(y0, y1)
+
     def _dibujar_mapa_principal(self, fig, ax, capas, rasters, geometrias,
                                 crs_obj, ext, estilo, layout,
                                 imagenes_wms=None) -> None:
@@ -463,6 +489,15 @@ class CartoMap:
                     self._basemap_xyz(ax, capa, crs_obj, ext, zorder=1)
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Basemap XYZ no disponible (%s)", exc)
+            elif capa.tipo == "xyzvectortiles":
+                try:
+                    x0m, y0m, x1m, y1m = layout.zona_mm("mapa_principal")
+                    self._basemap_mvt(
+                        ax, capa, crs_obj, ext, zorder=1,
+                        w_mm=x1m - x0m, h_mm=y1m - y0m,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning("Basemap vectorial no disponible (%s)", exc)
             elif capa.tipo == "wms":
                 try:
                     self._dibujar_wms(
@@ -661,6 +696,17 @@ class CartoMap:
                 except Exception as exc:  # noqa: BLE001
                     logger.warning("Relief del localizador no disponible (%s)",
                                    exc)
+            elif capa.tipo == "xyzvectortiles":
+                try:
+                    self._basemap_mvt(
+                        ax, capa, crs_obj, e2, zorder=1,
+                        w_mm=zona["w"] - 2, h_mm=zona["h"] - 7,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    logger.warning(
+                        "Basemap vectorial del localizador no disponible (%s)",
+                        exc,
+                    )
             elif capa.tipo == "wms":
                 try:
                     self._dibujar_wms(
@@ -679,9 +725,10 @@ class CartoMap:
 
         reticula_situacion(ax, e2)
         if self.marcador_centro:
-            ax.plot(cx0, cy0, "o", ms=9, mfc="#FFFFFF", mec="#FFFFFF",
+            ax.plot(cx0, cy0, "s", ms=9, mfc="#FFFFFF", mec="#FFFFFF",
                     zorder=7)
-            ax.plot(cx0, cy0, "o", ms=5.5, mfc=estilo.color_marcador,
+            ax.plot(cx0, cy0, "s", ms=5.5,
+                    mfc=to_rgba(estilo.color_marcador, 0.4),
                     mec="#FFFFFF", mew=1.2, zorder=8)
         ax.set_xticks([])
         ax.set_yticks([])

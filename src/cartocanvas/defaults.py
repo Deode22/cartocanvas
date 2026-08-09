@@ -24,23 +24,21 @@ DEFAULT_CAPAS_PRINCIPALES: list[dict] = [
     },
 ]
 
-# Mapa de situacion: Esri Shaded Relief (XYZ) + ortofoto IGN (WMS, al 80 %).
+# Mapa de situacion: Esri Community Map (teselas vectoriales MVT, con estilo).
 DEFAULT_CAPAS_SITUACION: list[dict] = [
     {
-        "tipo": "xyz",
+        "tipo": "xyzvectortiles",
         "url": (
-            "https://server.arcgisonline.com/ArcGIS/rest/services/"
-            "World_Shaded_Relief/MapServer/tile/{z}/{y}/{x}"
+            "https://basemaps.arcgis.com/arcgis/rest/services/"
+            "World_Basemap_v2/VectorTileServer/tile/{z}/{y}/{x}.pbf"
         ),
-        "nombre": "Esri Shaded Relief",
-        "atribucion": "Esri Shaded Relief",
-    },
-    {
-        "tipo": "wms",
-        "url": "https://www.ign.es/wms-inspire/ign-base",
-        "capa": "IGNBaseOrto",
-        "opacidad": 0.80,
-        "atribucion": "(C) IGN Espana (WMS IGN-Base)",
+        "estilo_url": (
+            "https://www.arcgis.com/sharing/rest/content/items/"
+            "273bf8d5c8ac400183fc24e109d20bcf/resources/styles/root.json"
+        ),
+        "nombre": "Esri Community Map",
+        "max_zoom": 14,
+        "atribucion": "(C) Esri Community Map",
     },
 ]
 
