@@ -1,0 +1,57 @@
+{
+  "formato": "A4",
+  "orientacion": "vertical",
+  "pagina_mm": [210.0, 297.0],
+  "margen": 7.0,
+  "zonas": {
+    "banda_titulo": {"x": 10, "y": 275, "w": 190, "h": 12},
+    "mapa_principal": {"x": 10, "y": 148, "w": 190, "h": 125},
+    "cajetin": {
+      "x": 10,
+      "w": 190,
+      "top": 136,
+      "bottom": 10,
+      "gap": 3,
+      "filas": [
+        {
+          "id": "norte_escala",
+          "h": 12,
+          "borde": false,
+          "ancla": "top"
+        },
+        {
+          "id": "datos",
+          "h": "auto",
+          "borde": true,
+          "titulo": "DATOS DEL PLANO",
+          "extra": {
+            "largo_fila": 4.8,
+            "cabecera": 10
+          }
+        },
+        {
+          "id": "leyenda",
+          "h": "auto",
+          "borde": true,
+          "titulo": "LEYENDA",
+          "extra": {
+            "largo_fila": 5.4,
+            "cabecera": 10
+          }
+        },
+        {
+          "id": "situacion",
+          "h": "restante",
+          "borde": true,
+          "titulo": "SITUACIÓN 1:{escala}"
+        },
+        {
+          "id": "fuentes",
+          "h": 6,
+          "borde": true,
+          "ancla": "bottom"
+        }
+      ]
+    }
+  }
+}

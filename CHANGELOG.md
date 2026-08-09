@@ -1,0 +1,15 @@
+# Changelog
+
+## [0.1.0] - 2026-08-08
+
+- Version inicial: modulo `cartocanvas` para generar planos cartograficos
+  A4/A3 (PDF + PNG) sin ArcPy ni QGIS.
+- Composicion por layouts JSON (a4/a3, apaisado/vertical).
+- Capas base XYZ (Esri) y WMS (IGN) configurables con override.
+- Capas de datos: rasters por banda (rampa continua o paleta discreta) y
+  geometrias (GeoDataFrame/GeoJSON/WKT) con estilo de relleno y borde.
+- CRS automatico (huso UTM desde los datos) o explicito.
+- Estilo corporativo: color, fuentes de titulos y cuerpo.
+- Filas de "Datos del plano" personalizables; Escala, Proyeccion y Centro
+  automaticas.
+- Barra de escala con tramos multiplos de 100 m.
