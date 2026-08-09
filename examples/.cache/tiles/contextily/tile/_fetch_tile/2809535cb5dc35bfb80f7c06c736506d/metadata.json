@@ -1,0 +1,1 @@
+{"duration": 0.3385806083679199, "input_args": {"tile_url": "'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/15/12496/16025'", "wait": "0", "max_retries": "2", "headers": "{}", "timeout": "None"}, "time": 1786290221.6821623}
