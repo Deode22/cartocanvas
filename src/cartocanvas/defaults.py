@@ -72,8 +72,9 @@ ESCALA_SITUACION_DEFECTO = 8_000_000
 PASOS_RETICULA = [100, 250, 500, 1000, 2000, 5000]
 PASOS_RETICULA_SITUACION = [100_000, 250_000, 500_000]
 
-# Barra de escala: tramos multiplos de 100 m, 4 segmentos.
-TRAMO_OBJETIVO_SEG_MM = 18.0 / 4.0
+# Barra de escala: tramo minimo por segmento (evita solape de etiquetas) y
+# ancho maximo total de la barra.
+TRAMO_OBJETIVO_SEG_MM = 6.0
 ANCHO_MAX_BARRA_MM = 60.0
 
 # Identidad visual por defecto.
