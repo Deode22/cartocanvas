@@ -725,11 +725,9 @@ class CartoMap:
 
         reticula_situacion(ax, e2)
         if self.marcador_centro:
-            ax.plot(cx0, cy0, "s", ms=9, mfc="#FFFFFF", mec="#FFFFFF",
-                    zorder=7)
             ax.plot(cx0, cy0, "s", ms=5.5,
                     mfc=to_rgba(estilo.color_marcador, 0.4),
-                    mec="#FFFFFF", mew=1.2, zorder=8)
+                    mec="none", zorder=8)
         ax.set_xticks([])
         ax.set_yticks([])
         for sp in ax.spines.values():
