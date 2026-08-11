@@ -23,6 +23,7 @@ from .exceptions import (
     RasterError,
     SinDatosValidosError,
 )
+from .i18n import formatear, normalizar_idioma, traducir
 from .layers import CapaBase
 from .styles import (
     Clase,
@@ -48,6 +49,9 @@ __all__ = [
     "TextoLeyenda",
     "CapaBase",
     "exportar",
+    "formatear",
+    "normalizar_idioma",
+    "traducir",
     "CartoCanvasError",
     "CRSError",
     "RasterError",

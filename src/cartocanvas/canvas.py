@@ -37,6 +37,7 @@ from xyzservices import TileProvider
 from . import crs as crs_mod
 from .defaults import DPI, ESCALAS, ESCALA_SITUACION_DEFECTO
 from .exceptions import CartoCanvasError
+from .i18n import formatear, normalizar_idioma, traducir
 from .export import exportar
 from .grid import reticula_principal, reticula_situacion
 from .layout import (
@@ -169,6 +170,7 @@ class CartoMap:
     datos: list[Dato] = field(default_factory=list)
     layout: str = "a4_landscape"
     dpi: int = DPI
+    lang: str = "EN"
     cache_dir: str | None = None
     area_km2: float | None = None
     sesion: Any = None
@@ -236,6 +238,7 @@ class CartoMap:
 
     def generar(self) -> str:
         """Genera el plano y devuelve la ruta del PDF."""
+        self.lang = normalizar_idioma(self.lang)
         leyenda = self.leyenda or Leyenda()
         entradas = [
             e for e in leyenda.entradas
@@ -288,8 +291,9 @@ class CartoMap:
             plt.close(fig)
 
     def _autofill_superficie(self, area: float | None) -> None:
+        nombres = {"superficie", "area", "surface"}
         for d in self.datos:
-            if d.etiqueta.strip().lower() == "superficie" and not d.valor:
+            if d.etiqueta.strip().lower() in nombres and not d.valor:
                 if area is not None:
                     d.valor = f"{area:.2f} km²"
 
@@ -355,6 +359,9 @@ class CartoMap:
         self._n_leyenda = len(filas)
         alturas = self._alturas_cajetin(layout)
         filas_cajetin = layout.resolver_cajetin(alturas)
+        for fila in filas_cajetin.values():
+            if fila.get("titulo"):
+                fila["titulo"] = traducir(fila["titulo"], self.lang)
         e2 = self._ext_situacion(filas_cajetin["situacion"], ext)
         imagenes_wms = self._precargar_wms(
             capas_principales, capas_situacion, crs_obj, ext, e2
@@ -419,7 +426,9 @@ class CartoMap:
         if empresa:
             texto_fig(fig, x1 - 3, yc + 2, empresa, size=6.5, color="#FFFFFF",
                       ha="right", family=estilo.fuente_cuerpo)
-        fecha = datetime.datetime.now().strftime("Fecha: %d/%m/%Y")
+        fecha = datetime.datetime.now().strftime(
+            f"{traducir('Fecha:', self.lang)} %d/%m/%Y"
+        )
         texto_fig(fig, x1 - 3, yc - 2, fecha, size=6.5, color="#cdd7ea",
                   ha="right", family=estilo.fuente_cuerpo)
 
@@ -601,12 +610,14 @@ class CartoMap:
                        estilo) -> None:
         ax = nueva_caja(fig, layout, zona, estilo=estilo)
         lat, lon = crs_mod.latlon_centro(ext, crs_obj)
-        lat_s = f"{lat:.4f}° {'N' if lat >= 0 else 'S'}"
-        lon_s = f"{abs(lon):.4f}° {'E' if lon >= 0 else 'O'}"
+        lat_s = f"{lat:.4f}° {traducir('N' if lat >= 0 else 'S', self.lang)}"
+        lon_s = f"{abs(lon):.4f}° {traducir('E' if lon >= 0 else 'O', self.lang)}"
         filas = [
-            ("Escala", f"1:{escala:,}".replace(",", ".")),
-            ("Proyección", crs_mod.proyeccion_nombre(crs_obj)),
-            ("Centro", f"{lat_s}   {lon_s}"),
+            (traducir("Escala", self.lang),
+             f"1:{escala:,}".replace(",", ".")),
+            (traducir("Proyección", self.lang),
+             crs_mod.proyeccion_nombre(crs_obj)),
+            (traducir("Centro", self.lang), f"{lat_s}   {lon_s}"),
         ] + [(d.etiqueta, d.valor) for d in self.datos]
         h = zona["h"]
         for i, (k, v) in enumerate(filas):
@@ -672,8 +683,8 @@ class CartoMap:
                            e2=None, imagenes_wms=None) -> None:
         zona_tit = dict(zona)
         if zona_tit.get("titulo"):
-            zona_tit["titulo"] = zona_tit["titulo"].format(
-                escala=self.escala_situacion
+            zona_tit["titulo"] = formatear(
+                zona_tit["titulo"], self.lang, escala=self.escala_situacion
             )
         nueva_caja(fig, layout, zona_tit, estilo=estilo)
 

@@ -26,6 +26,7 @@ TESTS = [
     "test_paleta_discreta",
     "test_transparencia",
     "test_geometria",
+    "test_idioma",
 ]
 
 
