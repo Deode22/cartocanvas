@@ -216,6 +216,7 @@ _TAM_TILE = 256
 _ESCALA_RENDER = 2
 _MAX_TILES = 64
 _ESTILO_CACHE: dict[str, dict] = {}
+_CACHE_VERSION = "mvt2"  # invalida PNGs antiguos (con etiquetas incrustadas)
 
 
 def _cargar_estilo(capa: CapaBase,
@@ -499,7 +500,11 @@ def _dibujar_linea(img: Image.Image, geom, color, width: float,
 
 
 def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
-    """Rasteriza una tesela MVT a RGBA (256 px) con el estilo dado."""
+    """Rasteriza una tesela MVT a RGBA (256 px) con el estilo dado.
+
+    Solo pinta fondos (fill/line); las etiquetas se dibujan despues sobre el
+    mosaico completo con colision global (ver ``_renderizar_etiquetas``).
+    """
     try:
         decod = decode(pbf)
     except Exception as exc:  # noqa: BLE001
@@ -582,35 +587,79 @@ def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
                 )
             if capa_lineas.getbbox():
                 img = _componer(img, capa_lineas)
-        elif tipo == "symbol":  # etiquetas de texto
-            layout = sl.get("layout", {})
-            espec_texto = layout.get("text-field")
-            if not espec_texto:
+    if _ESCALA_RENDER > 1:
+        img = img.resize((_TAM_TILE, _TAM_TILE), Image.LANCZOS)
+    return np.asarray(img)
+
+
+def _renderizar_etiquetas(
+    estilo: dict,
+    decods: dict[tuple[int, int, int], dict],
+    zoom: int,
+    tx_min: int,
+    ty_min: int,
+    ancho_px: int,
+    alto_px: int,
+) -> np.ndarray:
+    """Dibuja las etiquetas de texto sobre el mosaico completo.
+
+    Usa una sola tabla de colision compartida por todas las capas symbol y
+    todas las teselas (como hace Mapbox GL), de modo que las etiquetas no se
+    recortan en los bordes de tesela ni se solapan entre capas.
+
+    La prioridad de colision es la de Mapbox GL: si dos etiquetas colisionan,
+    gana la de la capa que aparece DESPUES en el estilo (se dibuja encima).
+    Dentro de una misma capa, la primera etiqueta colocada tiene prioridad.
+    """
+    escala = _ESCALA_RENDER
+    tam_px = _TAM_TILE * escala
+    ancho2 = ancho_px * escala
+    alto2 = alto_px * escala
+    pendientes: list[dict] = []  # etiquetas ya colocadas: caja + indice de capa
+    vistas: set[tuple] = set()  # (capa, texto) ya etiquetado en el mosaico
+    for i_sl, sl in enumerate(estilo.get("layers", [])):
+        if sl.get("type") != "symbol":
+            continue
+        if zoom < sl.get("minzoom", 0) or zoom >= sl.get("maxzoom", 24):
+            continue
+        if sl.get("layout", {}).get("visibility") == "none":
+            continue
+        layout = sl.get("layout", {})
+        espec_texto = layout.get("text-field")
+        if not espec_texto:
+            continue
+        tamanho = float(_evaluar_zoom(layout.get("text-size", 16), zoom))
+        if tamanho <= 0:
+            continue
+        paint = sl.get("paint", {})
+        color = _color_rgb(paint.get("text-color", "#000000"), zoom)
+        opacidad = _evaluar_zoom(paint.get("text-opacity", 1.0), zoom)
+        alpha = round(255 * float(opacidad))
+        color_a = (color[0], color[1], color[2], alpha)
+        halo_spec = paint.get("text-halo-color")
+        halo_ancho = float(_evaluar_zoom(
+            paint.get("text-halo-width", 0), zoom))
+        halo = None
+        if halo_spec and halo_ancho > 0:
+            hc = _color_rgb(halo_spec, zoom)
+            halo = (hc[0], hc[1], hc[2], _color_alpha(halo_spec, zoom))
+        fuentes = layout.get("text-font") or ["Arial Unicode MS Regular"]
+        fuente = _fuente(fuentes[0], max(4, round(tamanho * escala)))
+        ancla = layout.get("text-anchor", "center")
+        offset = layout.get("text-offset") or [0, 0]
+        transform = layout.get("text-transform")
+        escala_txt = tamanho * escala
+        filtro = sl.get("filter")
+        origen = sl.get("source-layer")
+        for tile, decod in decods.items():
+            if decod is None:
                 continue
-            tamanho = float(_evaluar_zoom(layout.get("text-size", 16), zoom))
-            if tamanho <= 0:
+            capa_tile = decod.get(origen)
+            if not capa_tile or not capa_tile.get("features"):
                 continue
-            color = _color_rgb(paint.get("text-color", "#000000"), zoom)
-            opacidad = _evaluar_zoom(paint.get("text-opacity", 1.0), zoom)
-            alpha = round(255 * float(opacidad))
-            color_a = (color[0], color[1], color[2], alpha)
-            halo_spec = paint.get("text-halo-color")
-            halo_ancho = float(_evaluar_zoom(
-                paint.get("text-halo-width", 0), zoom))
-            halo = None
-            if halo_spec and halo_ancho > 0:
-                hc = _color_rgb(halo_spec, zoom)
-                halo = (hc[0], hc[1], hc[2], _color_alpha(halo_spec, zoom))
-            fuentes = layout.get("text-font") or ["Arial Unicode MS Regular"]
-            fuente = _fuente(fuentes[0],
-                             max(4, round(tamanho * _ESCALA_RENDER)))
-            ancla = layout.get("text-anchor", "center")
-            offset = layout.get("text-offset") or [0, 0]
-            transform = layout.get("text-transform")
-            escala = tamanho * _ESCALA_RENDER
-            capa_texto = Image.new("RGBA", (tam, tam), (0, 0, 0, 0))
-            dr = ImageDraw.Draw(capa_texto)
-            colocadas: list[tuple] = []
+            extent = capa_tile.get("extent", 4096)
+            x0_tile = (tile[0] - tx_min) * tam_px
+            y0_tile = (tile[1] - ty_min) * tam_px
             for feat in capa_tile["features"]:
                 props = feat.get("properties", {})
                 if filtro and not _evaluar_filtro(filtro, props):
@@ -620,15 +669,21 @@ def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
                     continue
                 if transform == "uppercase":
                     texto = texto.upper()
-                punto = _punto_etiqueta(shape(feat["geometry"]), extent, tam)
-                if punto is None:
+                clave_vista = (origen, texto)
+                if clave_vista in vistas:
                     continue
+                geom = shape(feat["geometry"])
+                local = _punto_etiqueta(geom, extent, tam_px)
+                if local is None:
+                    continue
+                x = x0_tile + local[0]
+                y = y0_tile + local[1]
                 bbox_txt = fuente.getbbox(texto)
                 ancho = bbox_txt[2] - bbox_txt[0]
                 alto = bbox_txt[3] - bbox_txt[1]
-                ox, oy = offset[0] * escala, offset[1] * escala
-                x = punto[0] + ox
-                y = punto[1] + oy
+                ox, oy = offset[0] * escala_txt, offset[1] * escala_txt
+                x += ox
+                y += oy
                 if ancla == "bottom-left":
                     x0 = x - bbox_txt[0]
                     y0 = y - bbox_txt[3]
@@ -636,20 +691,48 @@ def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
                     x0 = x - bbox_txt[0] - ancho / 2
                     y0 = y - bbox_txt[1] - alto / 2
                 caja = (x0, y0, x0 + ancho, y0 + alto)
-                if any(_colisiona(caja, c) for c in colocadas):
+                choca_misma = any(
+                    p["indice"] == i_sl and _colisiona(caja, p["caja"])
+                    for p in pendientes
+                )
+                if choca_misma:
                     continue
-                colocadas.append(caja)
-                if halo:
-                    dr.text((x0, y0), texto, font=fuente, fill=color_a,
-                            stroke_width=max(1, round(halo_ancho * _ESCALA_RENDER)),
-                            stroke_fill=halo)
-                else:
-                    dr.text((x0, y0), texto, font=fuente, fill=color_a)
-            if capa_texto.getbbox():
-                img = _componer(img, capa_texto)
-    if _ESCALA_RENDER > 1:
-        img = img.resize((_TAM_TILE, _TAM_TILE), Image.LANCZOS)
-    return np.asarray(img)
+                # Las capas posteriores del estilo ganan: quitan a las previas.
+                pendientes = [
+                    p for p in pendientes
+                    if not (p["indice"] < i_sl and _colisiona(caja, p["caja"]))
+                ]
+                pendientes.append({
+                    "caja": caja,
+                    "indice": i_sl,
+                    "texto": texto,
+                    "x": x0,
+                    "y": y0,
+                    "fuente": fuente,
+                    "fill": color_a,
+                    "halo": halo,
+                    "halo_ancho": halo_ancho,
+                })
+                vistas.add(clave_vista)
+
+    capa_texto = Image.new("RGBA", (ancho2, alto2), (0, 0, 0, 0))
+    dr = ImageDraw.Draw(capa_texto)
+    for p in pendientes:
+        if p["halo"]:
+            dr.text(
+                (p["x"], p["y"]), p["texto"], font=p["fuente"],
+                fill=p["fill"],
+                stroke_width=max(1, round(p["halo_ancho"] * escala)),
+                stroke_fill=p["halo"],
+            )
+        else:
+            dr.text((p["x"], p["y"]), p["texto"], font=p["fuente"],
+                    fill=p["fill"])
+    if not capa_texto.getbbox():
+        return np.zeros((alto2, ancho2, 4), dtype="uint8")
+    if escala > 1:
+        capa_texto = capa_texto.resize((ancho_px, alto_px), Image.LANCZOS)
+    return np.asarray(capa_texto)
 
 
 def _zoom_mvt(capa: CapaBase, bbox_merc, ancho_px: int, alto_px: int) -> int:
@@ -682,26 +765,45 @@ def _url_tile(capa: CapaBase, x: int, y: int, z: int) -> str:
 
 def _tile_mvt(capa: CapaBase, estilo: dict, x: int, y: int, z: int,
               cache_dir: str | None,
-              session: requests.Session | None) -> np.ndarray:
-    """Descarga y rasteriza una tesela MVT (con cache de PNG renderizado)."""
+              session: requests.Session | None) -> tuple[np.ndarray, bytes]:
+    """Descarga una tesela MVT y devuelve (fondo RGBA 256 px, pbf crudo).
+
+    El fondo renderizado (sin etiquetas) y el PBF crudo se cachean por
+    separado; el PBF se conserva para el pase global de etiquetas.
+    """
     url = _url_tile(capa, x, y, z)
-    clave = _cache_key(url)
-    datos = _cache_get(cache_dir, clave) if cache_dir else None
-    if datos is not None:
-        try:
-            with Image.open(io.BytesIO(datos)) as img:
-                return np.asarray(img.convert("RGBA"))
-        except Exception:  # noqa: BLE001
-            pass
-    ses = session or _session()
-    resp = ses.get(url, timeout=30)
-    resp.raise_for_status()
-    img = _renderizar_tile(resp.content, estilo, z)
+    clave_png = _cache_key(f"{_CACHE_VERSION}:png:{url}")
+    clave_pbf = _cache_key(f"{_CACHE_VERSION}:pbf:{url}")
+    pbf: bytes | None = None
+    if cache_dir:
+        datos = _cache_get(cache_dir, clave_pbf)
+        if datos is not None:
+            pbf = datos
+    if pbf is None:
+        ses = session or _session()
+        resp = ses.get(url, timeout=30)
+        resp.raise_for_status()
+        pbf = resp.content
+        if cache_dir:
+            _cache_put(cache_dir, clave_pbf, pbf)
+
+    if cache_dir:
+        datos = _cache_get(cache_dir, clave_png)
+        if datos is not None:
+            try:
+                with Image.open(io.BytesIO(datos)) as img:
+                    fondo = np.asarray(img.convert("RGBA"))
+                    if fondo.shape == (_TAM_TILE, _TAM_TILE, 4):
+                        return fondo, pbf
+            except Exception:  # noqa: BLE001
+                pass
+
+    fondo = _renderizar_tile(pbf, estilo, z)
     if cache_dir:
         buf = io.BytesIO()
-        Image.fromarray(img).save(buf, "PNG")
-        _cache_put(cache_dir, clave, buf.getvalue())
-    return img
+        Image.fromarray(fondo).save(buf, "PNG")
+        _cache_put(cache_dir, clave_png, buf.getvalue())
+    return fondo, pbf
 
 
 def fetch_xyzvectortiles(
@@ -736,6 +838,7 @@ def fetch_xyzvectortiles(
     alto_px = (ty_max - ty_min + 1) * _TAM_TILE
 
     resultados: dict[tuple[int, int, int], np.ndarray] = {}
+    pbfs: dict[tuple[int, int, int], bytes] = {}
     concurrentes = min(_MAX_TILES, len(tiles))
     with ThreadPoolExecutor(max_workers=concurrentes) as pool:
         futuros = {
@@ -745,13 +848,29 @@ def fetch_xyzvectortiles(
         }
         for fut in as_completed(futuros):
             t = futuros[fut]
-            resultados[t] = fut.result()
+            fondo, pbf = fut.result()
+            resultados[t] = fondo
+            pbfs[t] = pbf
 
     mosaico = np.zeros((alto_px, ancho_px, 4), dtype="uint8")
     for t, rgba in resultados.items():
         x0 = (t.x - tx_min) * _TAM_TILE
         y0 = (t.y - ty_min) * _TAM_TILE
         mosaico[y0:y0 + _TAM_TILE, x0:x0 + _TAM_TILE] = rgba
+
+    decods: dict[tuple[int, int, int], Any] = {}
+    for t, pbf in pbfs.items():
+        try:
+            decods[t] = decode(pbf)
+        except Exception:  # noqa: BLE001
+            decods[t] = None
+    etiquetas = _renderizar_etiquetas(
+        estilo, decods, zoom, tx_min, ty_min, ancho_px, alto_px,
+    )
+    if etiquetas.any():
+        mosaico = np.asarray(
+            _componer(Image.fromarray(mosaico), Image.fromarray(etiquetas))
+        )
 
     b0 = mercantile.xy_bounds(mercantile.Tile(tx_min, ty_min, zoom))
     b1 = mercantile.xy_bounds(mercantile.Tile(tx_max, ty_max, zoom))
