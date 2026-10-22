@@ -35,19 +35,22 @@ from rasterio.warp import transform_bounds
 from xyzservices import TileProvider
 
 from . import crs as crs_mod
-from .defaults import DPI, ESCALAS, ESCALA_SITUACION_DEFECTO
-from .exceptions import CartoCanvasError
-from .i18n import formatear, normalizar_idioma, traducir
+from .defaults import (
+    DPI,
+    ESCALA_SITUACION_DEFECTO,
+    ESCALAS,
+    HAIRLINE_PT,
+    PANEL_PADDING_MM,
+    ROW_MM,
+    TYPE_BODY_PT,
+    TYPE_CAPTION_PT,
+    TYPE_SUBTITLE_PT,
+    TYPE_TITLE_PT,
+)
+from .exceptions import CartoCanvasError, LayoutError
 from .export import exportar
 from .grid import reticula_principal, reticula_situacion
-from .layout import (
-    Layout,
-    barra_escala,
-    flecha_norte,
-    nueva_caja,
-    rect_fig,
-    texto_fig,
-)
+from .i18n import formatear, formatear_entero, normalizar_idioma, traducir
 from .layers import (
     CapaBase,
     GeometriaDatos,
@@ -60,13 +63,23 @@ from .layers import (
     fetch_xyzvectortiles,
     reproyectar_rgba,
 )
+from .layout import (
+    Layout,
+    ajustar_texto,
+    ancho_texto_mm,
+    barra_escala,
+    flecha_norte,
+    nueva_caja,
+    rect_fig,
+    texto_fig,
+)
 from .styles import (
     Estilo,
     Geometria,
     Leyenda,
     RasterPaleta,
     RasterRampa,
-    TextoLeyenda,
+    descripcion_visible,
     filas_leyenda,
 )
 
@@ -123,7 +136,15 @@ def _escala_y_extent(
         (x1 - x0) * holgura / (w_mm / 1000),
         (y1 - y0) * holgura / (h_mm / 1000),
     )
-    esc = next(e for e in ESCALAS if e >= esc)
+    for e in ESCALAS:
+        if e >= esc:
+            esc = e
+            break
+    else:
+        raise CartoCanvasError(
+            f"El area solicitada requiere una escala mayor de 1:{max(ESCALAS)}; "
+            "reduce el extent de los datos o usa un formato mas grande (A3)."
+        )
     W, H = esc * w_mm / 1000, esc * h_mm / 1000
     return esc, (cxm - W / 2, cym - H / 2, cxm + W / 2, cym + H / 2)
 
@@ -145,7 +166,7 @@ def _wms_tam(bbox) -> tuple[int, int] | None:
 # ---------------------------------------------------------------------------
 
 
-@dataclass
+@dataclass(frozen=True)
 class Dato:
     """Fila personalizada de 'Datos del plano'."""
 
@@ -168,7 +189,8 @@ class CartoMap:
     escala_situacion: int = ESCALA_SITUACION_DEFECTO
     leyenda: Leyenda | None = None
     datos: list[Dato] = field(default_factory=list)
-    layout: str = "a4_landscape"
+    layout: str = "default"
+    formato: str = "A4"
     dpi: int = DPI
     lang: str = "EN"
     cache_dir: str | None = None
@@ -178,7 +200,7 @@ class CartoMap:
     # resultados (se rellenan tras generar)
     escala: int = 0
     crs_objetivo: Any = None
-    ext: tuple[float, float, float, float] = ()
+    ext: tuple[float, ...] = ()
     area_calculada: float | None = None
     marcador_centro: bool = True
     _n_datos: int = 0
@@ -267,7 +289,7 @@ class CartoMap:
         for gd in geometrias:
             bounds_todo = _union(bounds_todo, gd.bounds)
 
-        layout = Layout.cargar(self.layout)
+        layout = Layout.cargar(self.layout, self.formato)
         x0m, y0m, x1m, y1m = layout.zona_mm("mapa_principal")
         w_mm, h_mm = x1m - x0m, y1m - y0m
 
@@ -286,22 +308,39 @@ class CartoMap:
             layout, rasters, geometrias, crs_obj, ext, escala, area, leyenda
         )
         try:
-            return exportar(fig, self.salida, dpi=self.dpi)[0]
+            return exportar(
+                fig, self.salida, dpi=self.dpi,
+                facecolor=self.estilo.color_papel,
+            )[0]
         finally:
             plt.close(fig)
 
     def _autofill_superficie(self, area: float | None) -> None:
         nombres = {"superficie", "area", "surface"}
+        nuevos = []
         for d in self.datos:
             if d.etiqueta.strip().lower() in nombres and not d.valor:
-                if area is not None:
-                    d.valor = f"{area:.2f} km²"
+                nuevos.append(
+                    Dato(d.etiqueta, f"{area:.2f} km²" if area is not None else "")
+                )
+            else:
+                nuevos.append(d)
+        self.datos = nuevos
 
-    def _ext_situacion(self, zona, ext) -> tuple[float, float, float, float]:
-        """Extent del mapa de situacion (zona y escala fija)."""
+    def _ext_situacion(
+        self, zona, ext, layout: Layout | None = None
+    ) -> tuple[float, float, float, float]:
+        """Extent del mapa de situacion (zona y escala fija).
+
+        The extent uses the same inner rectangle as ``_dibujar_situacion``
+        (panel padding + header) so the locator aspect never letterboxes.
+        """
         x0, y0, x1, y1 = ext
         cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
-        w_in, h_in = zona["w"] - 2, zona["h"] - 7
+        pad = layout.mm(PANEL_PADDING_MM * 0.5) if layout else 1.0
+        cab = layout.cabecera_mm if layout else 6.0
+        w_in = max(1.0, zona["w"] - 2 * pad)
+        h_in = max(1.0, zona["h"] - cab - 1.5 * pad)
         W = w_in / 1000 * self.escala_situacion
         H = h_in / 1000 * self.escala_situacion
         return (cx0 - W / 2, cy0 - H / 2, cx0 + W / 2, cy0 + H / 2)
@@ -311,9 +350,11 @@ class CartoMap:
         """Descarga en paralelo las imagenes WMS de ambos mapas."""
         tareas = [
             (capa, ext) for capa in capas_principales if capa.tipo == "wms"
-        ] + [
-            (capa, e2) for capa in capas_situacion if capa.tipo == "wms"
         ]
+        if e2 is not None:
+            tareas += [
+                (capa, e2) for capa in capas_situacion if capa.tipo == "wms"
+            ]
         tareas = [(c, b) for c, b in tareas if _wms_tam(b)]
         if not tareas:
             return {}
@@ -324,7 +365,10 @@ class CartoMap:
         with ThreadPoolExecutor(max_workers=workers) as pool:
             pendientes = {}
             for capa, bbox in tareas:
-                wpx, hpx = _wms_tam(bbox)
+                tam = _wms_tam(bbox)
+                if tam is None:
+                    continue
+                wpx, hpx = tam
                 fut = pool.submit(
                     fetch_wms, capa, bbox, crs_obj, wpx, hpx,
                     self.cache_dir, self.sesion,
@@ -334,7 +378,7 @@ class CartoMap:
                 capa, bbox = pendientes[fut]
                 try:
                     imagenes[(id(capa), bbox)] = fut.result()
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("WMS no disponible (%s)", exc)
         return imagenes
 
@@ -347,7 +391,7 @@ class CartoMap:
             figsize=(layout.page_w / 25.4, layout.page_h / 25.4),
             dpi=self.dpi,
         )
-        fig.patch.set_facecolor("#FFFFFF")
+        fig.patch.set_facecolor(estilo.color_papel)
         fig.cc_layout = layout  # type: ignore[attr-defined]
         plt.rcParams["font.family"] = estilo.fuente_cuerpo
 
@@ -362,7 +406,11 @@ class CartoMap:
         for fila in filas_cajetin.values():
             if fila.get("titulo"):
                 fila["titulo"] = traducir(fila["titulo"], self.lang)
-        e2 = self._ext_situacion(filas_cajetin["situacion"], ext)
+        e2 = (
+            self._ext_situacion(filas_cajetin["situacion"], ext, layout)
+            if "situacion" in filas_cajetin
+            else None
+        )
         imagenes_wms = self._precargar_wms(
             capas_principales, capas_situacion, crs_obj, ext, e2
         )
@@ -382,55 +430,126 @@ class CartoMap:
         )
         return fig
 
+    @staticmethod
+    def _metricas_fila(layout: Layout, fila: dict) -> tuple[float, float]:
+        """Return ``(inicio, paso)`` in mm for a data/legend row.
+
+        ``inicio`` is the distance from the panel top to the first baseline;
+        ``paso`` is the row pitch. Layout JSON values already use mm, while
+        style-generated layouts are scaled by ``factor_formato`` upstream.
+        """
+        extra = fila.get("extra", {})
+        inicio = float(
+            extra.get("inicio", layout.cabecera_mm + layout.mm(PANEL_PADDING_MM))
+        )
+        paso = float(extra.get("largo_fila", layout.mm(ROW_MM)))
+        if paso <= 0:
+            raise LayoutError(
+                f"La fila '{fila.get('id', '?')}' tiene un 'largo_fila' "
+                f"invalido: {paso!r}"
+            )
+        return inicio, paso
+
+    def _altura_auto(self, layout: Layout, fila: dict, n: int) -> float:
+        """Height in mm for an auto row with ``n`` visual rows."""
+        inicio, paso = self._metricas_fila(layout, fila)
+        altura = inicio + max(0, n - 1) * paso + max(
+            layout.mm(3.5), paso * 0.55
+        )
+        max_alto = fila.get("extra", {}).get("max_alto")
+        if max_alto is not None:
+            altura = min(altura, float(max_alto))
+        return altura
+
     def _alturas_cajetin(self, layout: Layout) -> dict:
         """Altura en mm de las filas 'auto' del cajetin.
 
         'datos' incluye las 3 filas automaticas (Escala, Proyeccion, Centro)
         mas las personalizadas; 'leyenda' cuenta el total de filas visuales.
+        Los valores de ``extra`` (``inicio``/``largo_fila``/``max_alto``)
+        deben coincidir con los que usan ``_dibujar_datos`` y
+        ``_dibujar_leyenda``.
         """
         alturas: dict[str, float] = {}
         for fila in layout.cajetin()["filas"]:
             if fila.get("h") != "auto":
                 continue
-            extra = fila.get("extra", {})
-            n = 0
             if fila["id"] == "datos":
-                n = self._n_datos
+                alturas[fila["id"]] = self._altura_auto(
+                    layout, fila, self._n_datos
+                )
             elif fila["id"] == "leyenda":
-                n = self._n_leyenda
-            alturas[fila["id"]] = extra.get("cabecera", 10) + n * extra.get(
-                "largo_fila", 5.4
-            )
+                alturas[fila["id"]] = self._altura_auto(
+                    layout, fila, self._n_leyenda
+                )
         return alturas
 
     # ------------------------------------------------------------------
 
     def _dibujar_banda_titulo(self, fig, layout, estilo) -> None:
+        zona = layout.zonas.get("banda_titulo")
+        if not zona:
+            logger.warning(
+                "El layout no define 'banda_titulo'; se omite la banda de "
+                "titulo."
+            )
+            return
         titulo = self.titulo
         subtitulo = self.subtitulo
         empresa = self.empresa
         if not (titulo or subtitulo or empresa):
             return
-        x0, y0, x1, y1 = layout.zona_mm("banda_titulo")
+        x0, y0 = zona["x"], zona["y"]
+        x1, y1 = x0 + zona["w"], y0 + zona["h"]
+        ancho = x1 - x0
         rect_fig(fig, x0, y0, x1, y1, fc=estilo.color_corporativo,
                  ec=estilo.color_corporativo, zorder=1)
-        yc = (y0 + y1) / 2
+        pad_x = layout.mm(PANEL_PADDING_MM)
+        # A 14 pt title + 8 pt subtitle needs ~7.8 mm of ink. In a 12 mm band
+        # the vertical pads must be tighter than the horizontal ones so the
+        # two blocks never collide.
+        pad_top = layout.mm(1.8)
+        pad_bottom = layout.mm(1.2)
+        # Reserve 60 % for title/subtitle and 30 % for company/date, leaving
+        # a guaranteed gutter so the two blocks can never collide.
+        ancho_izq = max(1.0, ancho * 0.60 - pad_x)
+        ancho_der = max(1.0, ancho * 0.30)
+
         if titulo:
-            texto_fig(fig, x0 + 3, y0 + (y1 - y0) * 0.62, titulo,
-                      size=13, weight="bold", color="#FFFFFF", ha="left",
-                      family=estilo.fuente_titulos)
+            ajustado = ajustar_texto(
+                titulo, ancho_izq, layout.pt(TYPE_TITLE_PT),
+                estilo.fuente_titulos, weight="bold",
+                min_size=layout.pt(8.0),
+            )
+            texto_fig(fig, x0 + pad_x, y1 - pad_top, str(ajustado),
+                      size=ajustado.size, weight="bold", color="#FFFFFF",
+                      ha="left", va="top", family=estilo.fuente_titulos)
         if subtitulo:
-            texto_fig(fig, x0 + 3, y0 + (y1 - y0) * 0.32, subtitulo,
-                      size=7, color="#cdd7ea", ha="left",
-                      family=estilo.fuente_cuerpo)
+            ajustado = ajustar_texto(
+                subtitulo, ancho_izq, layout.pt(TYPE_SUBTITLE_PT),
+                estilo.fuente_cuerpo, min_size=layout.pt(5.0),
+            )
+            texto_fig(fig, x0 + pad_x, y0 + pad_bottom, str(ajustado),
+                      size=ajustado.size, color="#d7e0f0", ha="left",
+                      va="bottom", family=estilo.fuente_cuerpo)
         if empresa:
-            texto_fig(fig, x1 - 3, yc + 2, empresa, size=6.5, color="#FFFFFF",
-                      ha="right", family=estilo.fuente_cuerpo)
-        fecha = datetime.datetime.now().strftime(
+            ajustado = ajustar_texto(
+                empresa, ancho_der, layout.pt(7.5), estilo.fuente_cuerpo,
+                weight="bold", min_size=layout.pt(5.0),
+            )
+            texto_fig(fig, x1 - pad_x, y1 - pad_top, str(ajustado),
+                      size=ajustado.size, weight="bold", color="#FFFFFF",
+                      ha="right", va="top", family=estilo.fuente_cuerpo)
+        fecha = datetime.datetime.now(datetime.timezone.utc).strftime(
             f"{traducir('Fecha:', self.lang)} %d/%m/%Y"
         )
-        texto_fig(fig, x1 - 3, yc - 2, fecha, size=6.5, color="#cdd7ea",
-                  ha="right", family=estilo.fuente_cuerpo)
+        ajustado = ajustar_texto(
+            fecha, ancho_der, layout.pt(6.0), estilo.fuente_cuerpo,
+            min_size=layout.pt(4.5),
+        )
+        texto_fig(fig, x1 - pad_x, y0 + pad_bottom, str(ajustado),
+                  size=ajustado.size, color="#d7e0f0", ha="right",
+                  va="bottom", family=estilo.fuente_cuerpo)
 
     def _basemap_xyz(self, ax, capa: CapaBase, crs_obj, ext,
                      *, zorder: int) -> None:
@@ -496,7 +615,7 @@ class CartoMap:
             if capa.tipo == "xyz":
                 try:
                     self._basemap_xyz(ax, capa, crs_obj, ext, zorder=1)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("Basemap XYZ no disponible (%s)", exc)
             elif capa.tipo == "xyzvectortiles":
                 try:
@@ -505,14 +624,14 @@ class CartoMap:
                         ax, capa, crs_obj, ext, zorder=1,
                         w_mm=x1m - x0m, h_mm=y1m - y0m,
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("Basemap vectorial no disponible (%s)", exc)
             elif capa.tipo == "wms":
                 try:
                     self._dibujar_wms(
                         ax, capa, ext, crs_obj, zorder=2, imagenes=imagenes_wms
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("WMS no disponible (%s)", exc)
 
         for rd in rasters:
@@ -521,7 +640,7 @@ class CartoMap:
         for gd in geometrias:
             self._dibujar_geometria(ax, gd)
 
-        reticula_principal(ax, ext)
+        reticula_principal(ax, ext, factor=layout.factor_tipografico)
         ax.set_xticks([])
         ax.set_yticks([])
 
@@ -577,34 +696,90 @@ class CartoMap:
 
     # -- cajetin -------------------------------------------------------------
 
+    def _elevar_cajetin(self, fig, layout, filas, estilo) -> None:
+        """Draw one shadow and one background behind a floating cartouche.
+
+        Per-row shadows make a floating panel look like a stack of cards. For
+        poster layouts we instead elevate the cartouche as a single object and
+        fill the gaps between rows with the panel colour.
+        """
+        if not filas:
+            return
+        x0 = min(f["x0"] for f in filas.values())
+        y0 = min(f["y0"] for f in filas.values())
+        x1 = max(f["x1"] for f in filas.values())
+        y1 = max(f["y1"] for f in filas.values())
+        offset = layout.mm(1.2)
+        fig.patches.append(
+            Rectangle(
+                ((x0 + offset) / layout.page_w,
+                 (y0 - offset) / layout.page_h),
+                (x1 - x0) / layout.page_w,
+                (y1 - y0) / layout.page_h,
+                transform=fig.transFigure,
+                facecolor=estilo.color_texto,
+                edgecolor="none",
+                alpha=0.08,
+                zorder=0.8,
+            )
+        )
+        fig.patches.append(
+            Rectangle(
+                (x0 / layout.page_w, y0 / layout.page_h),
+                (x1 - x0) / layout.page_w,
+                (y1 - y0) / layout.page_h,
+                transform=fig.transFigure,
+                facecolor=estilo.color_panel,
+                edgecolor="none",
+                zorder=0.9,
+            )
+        )
+
     def _dibujar_cajetin(self, fig, layout, filas_cajetin, crs_obj, ext,
                          escala, area, filas, leyenda, capas_situacion,
                          rasters, geometrias, estilo, e2, imagenes_wms) -> None:
-        # 1) Norte + escala (sin borde, centrados verticalmente)
-        zona = filas_cajetin["norte_escala"]
-        ax = layout.fig_axes(fig, zona["x0"], zona["y0"], zona["x1"], zona["y1"])
-        ax.axis("off")
-        ax.set_xlim(0, zona["w"])
-        ax.set_ylim(0, zona["h"])
-        flecha_norte(ax, 4, zona["h"] / 2 - 2.2, s=0.8)
-        barra_escala(ax, zona["w"] / 2, zona["h"] / 2 - 0.6, escala)
+        if layout.cajetin().get("sombra"):
+            self._elevar_cajetin(fig, layout, filas_cajetin, estilo)
+
+        # 1) Norte + escala: a real panel so fondo/borde/header are honoured.
+        if "norte_escala" in filas_cajetin:
+            zona = filas_cajetin["norte_escala"]
+            ax = nueva_caja(fig, layout, zona, estilo=estilo)
+            factor = layout.factor_tipografico
+            pad = layout.mm(PANEL_PADDING_MM)
+            alto = zona["h"]
+            # The arrow occupies ~7 mm + N label; keep it inside the panel.
+            y_flecha = max(0.4 * factor, (alto - 7.0 * factor) / 2)
+            flecha_norte(ax, pad + 3.0 * factor, y_flecha, s=1.0,
+                         factor=factor)
+            x_barra = pad + 11.0 * factor
+            ancho_barra = max(10.0, zona["w"] - x_barra - pad)
+            y_barra = max(3.0 * factor, alto * 0.52 - 0.8 * factor)
+            barra_escala(
+                ax, x_barra, y_barra, escala, izquierda=True,
+                ancho_max_mm=ancho_barra, factor=factor, lang=self.lang,
+            )
 
         # 2) Datos
-        self._dibujar_datos(fig, layout, filas_cajetin["datos"], escala,
-                            crs_obj, ext, area, estilo)
+        if "datos" in filas_cajetin:
+            self._dibujar_datos(fig, layout, filas_cajetin["datos"], escala,
+                                crs_obj, ext, area, estilo)
 
         # 3) Leyenda
-        self._dibujar_leyenda(fig, layout, filas_cajetin["leyenda"],
-                              leyenda, filas, estilo)
+        if "leyenda" in filas_cajetin:
+            self._dibujar_leyenda(fig, layout, filas_cajetin["leyenda"],
+                                  leyenda, filas, estilo)
 
         # 4) Situacion (mismas capas de datos que el eje principal)
-        self._dibujar_situacion(fig, layout, filas_cajetin["situacion"],
-                                crs_obj, ext, capas_situacion, rasters,
-                                geometrias, estilo, e2, imagenes_wms)
+        if "situacion" in filas_cajetin:
+            self._dibujar_situacion(fig, layout, filas_cajetin["situacion"],
+                                    crs_obj, ext, capas_situacion, rasters,
+                                    geometrias, estilo, e2, imagenes_wms)
 
         # 5) Fuentes
-        self._dibujar_fuentes(fig, layout, filas_cajetin["fuentes"],
-                              capas_situacion, estilo)
+        if "fuentes" in filas_cajetin:
+            self._dibujar_fuentes(fig, layout, filas_cajetin["fuentes"],
+                                  capas_situacion, estilo)
 
     def _dibujar_datos(self, fig, layout, zona, escala, crs_obj, ext, area,
                        estilo) -> None:
@@ -614,61 +789,220 @@ class CartoMap:
         lon_s = f"{abs(lon):.4f}° {traducir('E' if lon >= 0 else 'O', self.lang)}"
         filas = [
             (traducir("Escala", self.lang),
-             f"1:{escala:,}".replace(",", ".")),
+             f"1:{formatear_entero(escala, self.lang)}"),
             (traducir("Proyección", self.lang),
              crs_mod.proyeccion_nombre(crs_obj)),
             (traducir("Centro", self.lang), f"{lat_s}   {lon_s}"),
         ] + [(d.etiqueta, d.valor) for d in self.datos]
+
+        pad = layout.mm(PANEL_PADDING_MM)
+        inicio, paso = self._metricas_fila(layout, zona)
         h = zona["h"]
+        n = len(filas)
+        # Shrink the row pitch to protect the panel from overflow. If even the
+        # minimum comfortable pitch does not fit, fail loudly instead of
+        # drawing text over the border.
+        disponible = h - inicio - pad
+        if n > 1:
+            paso_max = disponible / (n - 1)
+            # Shrink an over-long list, but let a short panel breathe by up to
+            # 40 % instead of leaving a hole under the last row.
+            paso = min(paso_max, paso * 1.4)
+        if paso < layout.mm(3.0):
+            raise LayoutError(
+                f"La fila 'datos' no admite {n} filas en {h:.1f} mm; "
+                "aumenta la altura o reduce los datos del plano."
+            )
+
+        tam = layout.pt(TYPE_BODY_PT)
+        y_primera = h - inicio
         for i, (k, v) in enumerate(filas):
-            yy = h - 9 - i * 4.8
-            ax.text(3, yy, k, fontsize=6, fontweight="bold", va="center",
-                    family=estilo.fuente_cuerpo)
-            ax.text(zona["w"] - 3, yy, v, fontsize=6, va="center",
-                    ha="right", family=estilo.fuente_cuerpo)
-            if i < len(filas) - 1:
-                ax.plot([2, zona["w"] - 2], [yy - 2.4] * 2,
-                        color=estilo.color_linea, lw=0.4)
+            yy = y_primera - i * paso
+            if yy < pad - 1e-6:
+                raise LayoutError(
+                    f"La fila 'datos' desborda su panel en el layout "
+                    f"'{self.layout}'."
+                )
+            etiqueta = ajustar_texto(
+                k, max(5.0, zona["w"] * 0.42), tam, estilo.fuente_cuerpo,
+                weight="bold", min_size=layout.pt(4.2),
+            )
+            ancho_etiqueta = ancho_texto_mm(
+                str(etiqueta), etiqueta.size, estilo.fuente_cuerpo,
+                weight="bold",
+            )
+            hueco = layout.mm(2.0)
+            ancho_valor = max(
+                4.0, zona["w"] - 2 * pad - ancho_etiqueta - hueco
+            )
+            valor = ajustar_texto(
+                v, ancho_valor, tam, estilo.fuente_cuerpo,
+                min_size=layout.pt(4.2),
+            )
+            ax.text(
+                pad, yy, str(etiqueta), fontsize=etiqueta.size,
+                fontweight="bold", va="center", color=estilo.color_muted,
+                family=estilo.fuente_cuerpo, clip_on=True,
+            )
+            ax.text(
+                zona["w"] - pad, yy, str(valor), fontsize=valor.size,
+                va="center", ha="right", color=estilo.color_texto,
+                family=estilo.fuente_cuerpo, clip_on=True,
+            )
+            if i < n - 1:
+                ax.plot(
+                    [pad * 0.5, zona["w"] - pad * 0.5],
+                    [yy - paso / 2] * 2,
+                    color=estilo.color_linea, lw=layout.pt(HAIRLINE_PT),
+                    clip_on=True,
+                )
+
+    def _planificar_leyenda(self, layout, zona, n: int):
+        """Return ``(n_cols, rows_per_col, paso, col_w)`` for a legend panel.
+
+        Columns are selected column-major. Up to three columns are allowed;
+        beyond that the row pitch is compressed until it would become
+        unreadable, at which point a ``LayoutError`` names the layout.
+        """
+        pad = layout.mm(PANEL_PADDING_MM)
+        inicio, paso = self._metricas_fila(layout, zona)
+        disponible = zona["h"] - inicio - pad
+        if n <= 0:
+            return 1, 1, paso, zona["w"] - 2 * pad
+        if disponible <= 0:
+            raise LayoutError(
+                f"La leyenda no tiene altura util ({zona['h']:.1f} mm) en el "
+                f"layout '{self.layout}'."
+            )
+        # The first baseline sits at the top of the content box, so a column
+        # fits ``floor(disponible / paso) + 1`` rows, not ``floor(...)``.
+        rows_per_col = max(1, math.floor(disponible / paso) + 1)
+        n_cols = max(1, math.ceil(n / rows_per_col))
+        if n_cols > 3:
+            n_cols = 3
+            rows_per_col = math.ceil(n / n_cols)
+            paso = disponible / rows_per_col
+            if paso < layout.mm(3.2):
+                raise LayoutError(
+                    f"La leyenda con {n} filas no cabe en el layout "
+                    f"'{self.layout}' (maximo 3 columnas). Usa una leyenda "
+                    "mas compacta o un layout con mas altura."
+                )
+        gap = layout.mm(2.0)
+        col_w = (zona["w"] - 2 * pad - (n_cols - 1) * gap) / n_cols
+        if col_w < layout.mm(14.0) and n_cols > 1:
+            raise LayoutError(
+                f"La leyenda con {n} filas necesita columnas demasiado "
+                f"estrechas en el layout '{self.layout}'."
+            )
+        return n_cols, rows_per_col, paso, col_w
 
     def _dibujar_leyenda(self, fig, layout, zona, leyenda, filas, estilo) -> None:
-        ax = nueva_caja(fig, layout, zona, estilo=estilo)
-        h = zona["h"]
+        zona_tit = dict(zona)
+        titulo_leyenda = (leyenda.titulo or "").strip()
+        if not titulo_leyenda or titulo_leyenda.upper() == "LEYENDA":
+            titulo_leyenda = zona.get("titulo") or "LEYENDA"
+        zona_tit["titulo"] = traducir(titulo_leyenda, self.lang) or titulo_leyenda
+        ax = nueva_caja(fig, layout, zona_tit, estilo=estilo)
+        if not filas:
+            return
+
+        pad = layout.mm(PANEL_PADDING_MM)
+        inicio, _ = self._metricas_fila(layout, zona)
+        _, rows_per_col, paso, col_w = self._planificar_leyenda(
+            layout, zona, len(filas)
+        )
+        gap = layout.mm(2.0)
+        sw = layout.mm(4.5)
+        sh = layout.mm(3.0)
+        tam = layout.pt(TYPE_BODY_PT)
         for i, fila in enumerate(filas):
-            yy = h - 9.5 - i * 5.4
+            col = i // rows_per_col
+            fila_col = i % rows_per_col
+            x_col = pad + col * (col_w + gap)
+            yy = zona["h"] - inicio - fila_col * paso
+            if yy < pad - 1e-6:
+                raise LayoutError(
+                    f"La leyenda desborda su panel en el layout "
+                    f"'{self.layout}'."
+                )
             if fila["tipo"] == "clase":
-                ax.add_patch(Rectangle((3, yy - 1.6), 5, 3.4, fc=fila["color"],
-                                       ec="k", lw=0.4))
-                ax.text(10.5, yy, fila["rango"], fontsize=6, va="center",
-                        weight="bold", family=estilo.fuente_cuerpo)
-                ax.text(zona["w"] - 3, yy, fila["etiqueta"], fontsize=6,
-                        va="center", ha="right", style="italic",
-                        color=estilo.color_muted, family=estilo.fuente_cuerpo)
+                ax.add_patch(Rectangle((x_col, yy - sh / 2), sw, sh,
+                                       fc=fila["color"], ec="k",
+                                       lw=layout.pt(HAIRLINE_PT),
+                                       clip_on=True))
+                rango = fila.get("rango") or ""
+                desc = descripcion_visible(rango, fila.get("etiqueta"))
+                self._texto_fila_leyenda(
+                    ax, layout, estilo, x_col, yy, col_w, sw, rango, desc, tam,
+                )
             elif fila["tipo"] == "gradiente":
-                self._barra_gradiente(ax, 3, yy - 1.6, 8, 3.4,
-                                      fila["colormap"])
-                if fila["rango"]:
-                    ax.text(12.5, yy, fila["rango"], fontsize=6, va="center",
-                            weight="bold", family=estilo.fuente_cuerpo)
-                    tx = 12.5 + len(fila["rango"]) * 2.0
-                else:
-                    tx = 10.5
-                ax.text(zona["w"] - 3, yy, fila["etiqueta"], fontsize=6,
-                        va="center", ha="right", style="italic",
-                        color=estilo.color_muted, family=estilo.fuente_cuerpo)
+                self._barra_gradiente(
+                    ax, x_col, yy - sh / 2, sw * 1.7, sh,
+                    fila["colormap"], lw=layout.pt(HAIRLINE_PT),
+                )
+                rango = fila.get("rango") or ""
+                desc = descripcion_visible(rango, fila.get("etiqueta"))
+                self._texto_fila_leyenda(
+                    ax, layout, estilo, x_col, yy, col_w, sw * 1.7, rango,
+                    desc, tam,
+                )
             elif fila["tipo"] == "color":
-                ax.add_patch(Rectangle((3, yy - 1.6), 5, 3.4,
+                ax.add_patch(Rectangle((x_col, yy - sh / 2), sw, sh,
                                        fc=fila["relleno"], ec=fila["borde"],
-                                       lw=0.5))
-                ax.text(10.5, yy, fila["etiqueta"], fontsize=6, va="center",
-                        family=estilo.fuente_cuerpo)
+                                       lw=layout.pt(HAIRLINE_PT),
+                                       clip_on=True))
+                etiqueta = ajustar_texto(
+                    fila.get("etiqueta", ""), col_w - sw - gap, tam,
+                    estilo.fuente_cuerpo, min_size=layout.pt(4.2),
+                )
+                ax.text(x_col + sw + gap, yy, str(etiqueta),
+                        fontsize=etiqueta.size, va="center",
+                        family=estilo.fuente_cuerpo, clip_on=True)
             elif fila["tipo"] == "texto":
-                ax.text(3, yy, fila["etiqueta"], fontsize=6, va="center",
-                        color=fila["color"] or estilo.color_texto,
-                        family=estilo.fuente_cuerpo)
+                etiqueta = ajustar_texto(
+                    fila.get("etiqueta", ""), col_w, tam,
+                    estilo.fuente_cuerpo, min_size=layout.pt(4.2),
+                )
+                ax.text(x_col, yy, str(etiqueta), fontsize=etiqueta.size,
+                        va="center", color=fila["color"] or estilo.color_texto,
+                        family=estilo.fuente_cuerpo, clip_on=True)
+
+    def _texto_fila_leyenda(
+        self, ax, layout, estilo, x_col, yy, col_w, sw, rango, desc, tam
+    ) -> None:
+        """Draw range on the left and an optional distinct description right."""
+        gap = layout.mm(1.8)
+        ancho_desc = 0.0
+        if desc:
+            desc_medido = ancho_texto_mm(desc, tam, estilo.fuente_cuerpo)
+            ancho_desc = min(desc_medido, max(0.0, col_w * 0.45))
+        reserva_desc = ancho_desc + gap if desc and ancho_desc > 1.0 else 0.0
+        ancho_rango = max(3.0, col_w - sw - gap - reserva_desc)
+        rango_aj = ajustar_texto(
+            rango, ancho_rango, tam, estilo.fuente_cuerpo, weight="bold",
+            min_size=layout.pt(4.2),
+        )
+        ax.text(
+            x_col + sw + gap, yy, str(rango_aj), fontsize=rango_aj.size,
+            va="center", fontweight="bold", family=estilo.fuente_cuerpo,
+            clip_on=True,
+        )
+        if desc and ancho_desc > 1.0:
+            desc_aj = ajustar_texto(
+                desc, ancho_desc, tam, estilo.fuente_cuerpo,
+                min_size=layout.pt(4.2),
+            )
+            ax.text(
+                x_col + col_w, yy, str(desc_aj), fontsize=desc_aj.size,
+                va="center", ha="right", style="italic",
+                color=estilo.color_muted, family=estilo.fuente_cuerpo,
+                clip_on=True,
+            )
 
     @staticmethod
     def _barra_gradiente(ax, x: float, y: float, w: float, h: float,
-                         colormap: str) -> None:
+                         colormap: str, *, lw: float = 0.4) -> None:
         cmap = plt.get_cmap(colormap)
         n = 24
         for i in range(n):
@@ -676,44 +1010,56 @@ class CartoMap:
                 Rectangle((x + i * w / n, y), w / n + 0.01, h,
                           fc=cmap(i / (n - 1)), ec="none")
             )
-        ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="k", lw=0.4))
+        ax.add_patch(Rectangle((x, y), w, h, fill=False, ec="k", lw=lw))
 
     def _dibujar_situacion(self, fig, layout, zona, crs_obj, ext,
                            capas_situacion, rasters, geometrias, estilo,
                            e2=None, imagenes_wms=None) -> None:
         zona_tit = dict(zona)
         if zona_tit.get("titulo"):
+            escala_str = formatear_entero(self.escala_situacion, self.lang)
             zona_tit["titulo"] = formatear(
-                zona_tit["titulo"], self.lang, escala=self.escala_situacion
+                zona_tit["titulo"], self.lang, escala=escala_str
             )
         nueva_caja(fig, layout, zona_tit, estilo=estilo)
 
         x0, y0, x1, y1 = ext
         cx0, cy0 = (x0 + x1) / 2, (y0 + y1) / 2
         if e2 is None:
-            e2 = self._ext_situacion(zona, ext)
+            e2 = self._ext_situacion(zona, ext, layout)
 
-        ax = layout.fig_axes(fig, zona["x0"] + 1, zona["y0"] + 1,
-                             zona["x1"] - 1, zona["y1"] - 6)
+        pad = layout.mm(PANEL_PADDING_MM * 0.5)
+        cab = layout.cabecera_mm
+        ix0, iy0 = zona["x0"] + pad, zona["y0"] + pad
+        ix1 = zona["x1"] - pad
+        iy1 = zona["y1"] - cab - pad * 0.5
+        if ix1 <= ix0 or iy1 <= iy0:
+            logger.warning("El mapa de situacion no tiene area util.")
+            return
+        ax = layout.fig_axes(fig, ix0, iy0, ix1, iy1)
+        ax.set_zorder(3)
         ax.set_xlim(e2[0], e2[2])
         ax.set_ylim(e2[1], e2[3])
         ax.set_aspect("equal")
         ax.set_facecolor(estilo.color_fondo)
 
+        # Basemaps are optional (and disabled in hermetic tests). Data
+        # rasters are intentionally NOT drawn here: at 1:8M they are
+        # invisible and expensive to reproject.
         for capa in capas_situacion:
             if capa.tipo == "xyz":
                 try:
                     self._basemap_xyz(ax, capa, crs_obj, e2, zorder=1)
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("Relief del localizador no disponible (%s)",
                                    exc)
             elif capa.tipo == "xyzvectortiles":
                 try:
                     self._basemap_mvt(
                         ax, capa, crs_obj, e2, zorder=1,
-                        w_mm=zona["w"] - 2, h_mm=zona["h"] - 7,
+                        w_mm=ix1 - ix0, h_mm=iy1 - iy0,
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning(
                         "Basemap vectorial del localizador no disponible (%s)",
                         exc,
@@ -721,40 +1067,81 @@ class CartoMap:
             elif capa.tipo == "wms":
                 try:
                     self._dibujar_wms(
-                        ax, capa, e2, crs_obj, zorder=3,
+                        ax, capa, e2, crs_obj, zorder=2,
                         imagenes=imagenes_wms,
                     )
-                except Exception as exc:  # noqa: BLE001
+                except Exception as exc:
                     logger.warning("WMS del localizador no disponible (%s)",
                                    exc)
 
-        # Mismas capas de datos que el eje principal
-        for rd in rasters:
-            self._dibujar_raster(ax, rd, zorder=4)
+        # Data geometries: outline / low-alpha fill only.
+        factor = layout.factor_tipografico
         for gd in geometrias:
-            self._dibujar_geometria(ax, gd, zorder=5)
+            e = gd.entrada
+            try:
+                gd.gdf.plot(
+                    ax=ax,
+                    facecolor=to_rgba(e.relleno, 0.12),
+                    edgecolor=e.borde,
+                    linewidth=max(0.35, e.borde_grosor * 0.6 * factor),
+                    alpha=0.9,
+                    zorder=5,
+                )
+            except Exception as exc:
+                logger.warning("Geometria del localizador no disponible (%s)",
+                               exc)
 
-        reticula_situacion(ax, e2)
+        # Study-area rectangle: thin, high-contrast, no fill. At 1:8M a small
+        # study area can be sub-pixel, so enforce a 1.8 mm minimum legibility
+        # size around its true centre without pretending it is the exact size.
+        ancho_px_mm = max(1e-6, ix1 - ix0)
+        alto_px_mm = max(1e-6, iy1 - iy0)
+        rect_w = max(x1 - x0, 1.8 * factor * (e2[2] - e2[0]) / ancho_px_mm)
+        rect_h = max(y1 - y0, 1.8 * factor * (e2[3] - e2[1]) / alto_px_mm)
+        ax.add_patch(
+            Rectangle(
+                (cx0 - rect_w / 2, cy0 - rect_h / 2), rect_w, rect_h,
+                fill=False, ec=estilo.color_marcador,
+                lw=1.1 * factor, zorder=9, clip_on=True,
+            )
+        )
+
+        reticula_situacion(ax, e2, factor=factor)
         if self.marcador_centro:
-            ax.plot(cx0, cy0, "s", ms=5.5,
-                    mfc=to_rgba(estilo.color_marcador, 0.4),
-                    mec="none", zorder=8)
+            ax.plot(
+                cx0, cy0, "s", ms=5.5 * factor,
+                mfc=to_rgba(estilo.color_marcador, 0.35),
+                mec=to_rgba(estilo.color_marcador, 0.9),
+                mew=0.5 * factor, zorder=10,
+            )
         ax.set_xticks([])
         ax.set_yticks([])
         for sp in ax.spines.values():
-            sp.set_linewidth(0.5)
+            sp.set_linewidth(0.8 * factor)
             sp.set_color(estilo.color_grilla)
 
     def _dibujar_fuentes(self, fig, layout, zona, capas_situacion,
                          estilo) -> None:
         ax = nueva_caja(fig, layout, zona, estilo=estilo)
         atribuciones: list[str] = []
-        for capa in self._capas(self.capas_principales, "principal") + capas_situacion:
+        capas = (
+            self._capas(self.capas_principales, "principal")
+            + capas_situacion
+        )
+        for capa in capas:
             texto = capa.texto_atribucion
             if texto and texto not in atribuciones:
                 atribuciones.append(texto)
         texto = " · ".join(atribuciones) if atribuciones else \
             "Sin capas base"
-        ax.text(zona["w"] / 2, 3, texto, ha="center", va="center",
-                fontsize=4.6, color=estilo.color_muted,
-                family=estilo.fuente_cuerpo)
+        pad = layout.mm(PANEL_PADDING_MM)
+        ajustado = ajustar_texto(
+            texto, max(5.0, zona["w"] - 2 * pad), layout.pt(TYPE_CAPTION_PT),
+            estilo.fuente_cuerpo, min_size=layout.pt(3.6),
+        )
+        ax.text(
+            zona["w"] / 2, zona["h"] / 2, str(ajustado),
+            ha="center", va="center", fontsize=ajustado.size,
+            color=estilo.color_muted, family=estilo.fuente_cuerpo,
+            clip_on=True,
+        )

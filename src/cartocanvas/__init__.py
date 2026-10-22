@@ -12,18 +12,19 @@ Uso:
     plano.generar()
 """
 
+from ._version import __version__
 from .canvas import CartoMap, Dato
-from .export import exportar
 from .exceptions import (
-    CRSError,
     CartoCanvasError,
+    CRSError,
     GeometryError,
     LayerError,
     LayoutError,
     RasterError,
     SinDatosValidosError,
 )
-from .i18n import formatear, normalizar_idioma, traducir
+from .export import exportar
+from .i18n import formatear, formatear_entero, normalizar_idioma, traducir
 from .layers import CapaBase
 from .styles import (
     Clase,
@@ -35,28 +36,28 @@ from .styles import (
     TextoLeyenda,
 )
 
-__version__ = "0.1.0"
-
 __all__ = [
+    "CRSError",
+    "CapaBase",
+    "CartoCanvasError",
     "CartoMap",
+    "Clase",
     "Dato",
     "Estilo",
-    "Leyenda",
-    "Clase",
-    "RasterRampa",
-    "RasterPaleta",
     "Geometria",
-    "TextoLeyenda",
-    "CapaBase",
-    "exportar",
-    "formatear",
-    "normalizar_idioma",
-    "traducir",
-    "CartoCanvasError",
-    "CRSError",
-    "RasterError",
-    "SinDatosValidosError",
     "GeometryError",
     "LayerError",
     "LayoutError",
+    "Leyenda",
+    "RasterError",
+    "RasterPaleta",
+    "RasterRampa",
+    "SinDatosValidosError",
+    "TextoLeyenda",
+    "__version__",
+    "exportar",
+    "formatear",
+    "formatear_entero",
+    "normalizar_idioma",
+    "traducir",
 ]

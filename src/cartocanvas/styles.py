@@ -17,18 +17,19 @@ from .defaults import (
     COLOR_LINEA,
     COLOR_MARCADOR,
     COLOR_MUTED,
+    COLOR_PANEL,
+    COLOR_PAPEL,
     COLOR_TEXTO,
     FUENTE_CUERPO,
     FUENTE_TITULOS,
 )
-
 
 # ---------------------------------------------------------------------------
 # Identidad visual
 # ---------------------------------------------------------------------------
 
 
-@dataclass
+@dataclass(frozen=True)
 class Estilo:
     """Colores y fuentes del plano."""
 
@@ -41,6 +42,10 @@ class Estilo:
     color_marcador: str = COLOR_MARCADOR
     fuente_titulos: str = FUENTE_TITULOS
     fuente_cuerpo: str = FUENTE_CUERPO
+    # Page and panel backgrounds are separate tokens so a warm paper or a
+    # tinted panel can be configured without touching the map background.
+    color_papel: str = COLOR_PAPEL
+    color_panel: str = COLOR_PANEL
 
 
 # ---------------------------------------------------------------------------
@@ -48,7 +53,7 @@ class Estilo:
 # ---------------------------------------------------------------------------
 
 
-@dataclass
+@dataclass(frozen=True)
 class Clase:
     """Una clase discreta de un raster con paleta."""
 
@@ -66,7 +71,7 @@ class Clase:
         return f"{self.minimo:g} - {self.maximo:g}"
 
 
-@dataclass
+@dataclass(frozen=True)
 class RasterRampa:
     """Raster de una banda dibujado con una rampa de color continua.
 
@@ -82,7 +87,7 @@ class RasterRampa:
     etiqueta: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class RasterPaleta:
     """Raster de una banda dibujado con clases de color discretas."""
 
@@ -92,7 +97,7 @@ class RasterPaleta:
     opacidad: float = 0.8
 
 
-@dataclass
+@dataclass(frozen=True)
 class Geometria:
     """Capa vectorial con estilo de relleno y borde.
 
@@ -110,7 +115,7 @@ class Geometria:
     crs: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class TextoLeyenda:
     """Linea de texto simple en la leyenda (opcional swatch)."""
 
@@ -118,7 +123,7 @@ class TextoLeyenda:
     color: str | None = None
 
 
-@dataclass
+@dataclass(frozen=True)
 class Leyenda:
     """Bloque de leyenda: titulo + entradas en orden."""
 
@@ -131,18 +136,28 @@ class Leyenda:
 # ---------------------------------------------------------------------------
 
 
-def hex_a_rgba(hex_color: str, alpha: float = 1.0) -> tuple[float, float, float, float]:
-    """Convierte '#RRGGBB' (o nombre) a RGBA en 0..1."""
-    from matplotlib.colors import to_rgba
-
-    return tuple(to_rgba(hex_color, alpha))
-
-
 def rango_leyenda(entrada: object) -> str | None:
     """Etiqueta de rango de una entrada de rampa continua, si procede."""
     if isinstance(entrada, RasterRampa) and entrada.vmin is not None:
         return f"{entrada.vmin:g} - {entrada.vmax:g}"
     return None
+
+
+def descripcion_visible(rango: str | None, etiqueta: str | None) -> str | None:
+    """Return the optional right-hand legend description.
+
+    The description is suppressed when it is empty or when it simply repeats
+    the range already shown on the left. This prevents legends such as
+    ``0 - 10   0 - 10`` when a user sets ``Clase.etiqueta`` to the range text.
+    """
+    if not etiqueta:
+        return None
+    texto = etiqueta.strip()
+    if not texto:
+        return None
+    if rango is not None and texto == rango.strip():
+        return None
+    return texto
 
 
 def filas_leyenda(leyenda: Leyenda) -> list[dict]:

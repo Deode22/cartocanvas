@@ -12,6 +12,8 @@ siguen funcionando sin cambios.
 
 from __future__ import annotations
 
+import string
+
 IDIOMA_POR_DEFECTO = "EN"
 IDIOMAS_SOPORTADOS = ("EN", "ES")
 
@@ -71,8 +73,34 @@ def traducir(texto: str | None, lang: str | None = None) -> str | None:
     return traduccion.get(lang, texto)
 
 
+def formatear_entero(valor: int | float, lang: str | None = None) -> str:
+    """Format an integer with locale-aware thousands separators.
+
+    ``EN`` uses commas (``15,000``) and ``ES`` uses dots (``15.000``). The
+    helper is intentionally pure so it can be used by both the data panel and
+    the situation-map title without pulling in any rendering dependency.
+    """
+    lang = normalizar_idioma(lang)
+    numero = round(valor)
+    if lang == "ES":
+        return f"{numero:,}".replace(",", ".")
+    return f"{numero:,}"
+
+
 def formatear(texto: str | None, lang: str | None = None,
               **kwargs) -> str:
-    """Traduce y luego aplica ``.format`` (para textos con ``{escala}``)."""
+    """Traduce y luego aplica ``.format`` (para textos con ``{escala}``).
+
+    Es tolerante: si falta una clave o hay llaves literales, devuelve el texto
+    sin formatear en vez de lanzar ``ValueError``.
+    """
     traducido = traducir(texto, lang) or ""
-    return traducido.format(**kwargs)
+
+    class _CamposSeguros(dict):
+        def __missing__(self, clave):
+            return "{" + clave + "}"
+
+    try:
+        return string.Formatter().vformat(traducido, (), _CamposSeguros(kwargs))
+    except Exception:
+        return traducido
