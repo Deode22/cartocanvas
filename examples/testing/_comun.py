@@ -31,6 +31,7 @@ def plano_base(
     titulo=None,
     subtitulo=None,
     empresa=None,
+    layout="a4_landscape",
     **kwargs,
 ) -> cc.CartoMap:
     """CartoMap con valores por defecto compartidos por los tests."""
@@ -40,7 +41,7 @@ def plano_base(
         subtitulo=subtitulo or "Suite de tests CartoCanvas",
         empresa=empresa or "CartoCanvas S.L.",
         leyenda=leyenda,
-        layout="a4_landscape",
+        layout=layout,
         cache_dir=CACHE,
         **kwargs,
     )

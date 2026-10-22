@@ -1,0 +1,37 @@
+name: Integration
+
+# Tests that hit the network (basemaps, WMS, MVT vector tiles).
+# Kept separate from CI so the main suite stays hermetic and fast.
+
+on:
+  schedule:
+    - cron: "37 4 * * *"
+  workflow_dispatch:
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+
+      - name: Set up Python
+        run: uv python install 3.12
+
+      - name: Install project with dev extras
+        run: uv sync --extra dev
+
+      - name: Run integration tests
+        run: uv run pytest -q -m integration --junitxml=integration.xml
+
+      - name: Upload generated artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integration-output
+          path: |
+            examples/output/*.pdf
+            examples/output/*.png
+          if-no-files-found: ignore

@@ -4,51 +4,50 @@
   "pagina_mm": [297.0, 210.0],
   "margen": 7.0,
   "zonas": {
-    "banda_titulo": {"x": 10.0, "y": 188, "w": 186, "h": 12},
-    "mapa_principal": {"x": 10, "y": 10, "w": 186, "h": 176},
+    "banda_titulo": {"x": 10.0, "y": 188.0, "w": 186.0, "h": 12.0},
+    "mapa_principal": {"x": 10.0, "y": 10.0, "w": 186.0, "h": 176.0},
     "cajetin": {
-      "x": 202,
-      "w": 85,
-      "top": 200,
-      "bottom": 10,
-      "gap": 3,
+      "x": 202.0,
+      "w": 85.0,
+      "top": 200.0,
+      "bottom": 10.0,
+      "gap": 3.0,
       "filas": [
         {
           "id": "norte_escala",
-          "h": 14,
-          "borde": false,
+          "h": 10.0,
+          "borde": true,
+          "fondo": true,
           "ancla": "top"
         },
         {
           "id": "datos",
           "h": "auto",
           "borde": true,
+          "fondo": true,
           "titulo": "DATOS DEL PLANO",
-          "extra": {
-            "largo_fila": 4.8,
-            "cabecera": 10
-          }
+          "extra": {"largo_fila": 4.8, "inicio": 7.0, "max_alto": 55}
         },
         {
           "id": "leyenda",
           "h": "auto",
           "borde": true,
+          "fondo": true,
           "titulo": "LEYENDA",
-          "extra": {
-            "largo_fila": 5.4,
-            "cabecera": 10
-          }
+          "extra": {"largo_fila": 5.0, "inicio": 7.0, "max_alto": 70}
         },
         {
           "id": "situacion",
           "h": "restante",
           "borde": true,
+          "fondo": true,
           "titulo": "SITUACIÓN 1:{escala}"
         },
         {
           "id": "fuentes",
-          "h": 6,
+          "h": 6.0,
           "borde": true,
+          "fondo": true,
           "ancla": "bottom"
         }
       ]

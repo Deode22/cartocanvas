@@ -67,8 +67,8 @@ ESCALAS = [
 ESCALA_SITUACION_DEFECTO = 8_000_000
 
 # Pasos de reticula (metros) segun el ancho del mapa principal.
-PASOS_RETICULA = [100, 250, 500, 1000, 2000, 5000]
-PASOS_RETICULA_SITUACION = [100_000, 250_000, 500_000]
+PASOS_RETICULA = [100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000]
+PASOS_RETICULA_SITUACION = [100_000, 250_000, 500_000, 1_000_000]
 
 # Barra de escala: tramo minimo por segmento (evita solape de etiquetas) y
 # ancho maximo total de la barra.
@@ -83,8 +83,33 @@ COLOR_MUTED = "#555555"
 COLOR_LINEA = "#c9cfdb"
 COLOR_FONDO = "#FDFAF5"
 COLOR_MARCADOR = "#e0121a"
+COLOR_PAPEL = "#FFFFFF"
+COLOR_PANEL = "#FFFFFF"
 FUENTE_TITULOS = "DejaVu Sans"
 FUENTE_CUERPO = "DejaVu Sans"
+
+# ---------------------------------------------------------------------------
+# Design system (A4 reference, scaled by Layout.factor_tipografico)
+# ---------------------------------------------------------------------------
+
+# Spacing rhythm.
+MARGEN_MM = 7.0
+PANEL_PADDING_MM = 3.0
+CABECERA_MM = 4.5
+ROW_MM = 5.0
+
+# Stroke weights (points).
+HAIRLINE_PT = 0.4
+BORDER_PT = 0.6
+MAP_FRAME_PT = 0.8
+PANEL_RULE_PT = 0.8
+
+# Type hierarchy (points, A4).
+TYPE_TITLE_PT = 14.0
+TYPE_SUBTITLE_PT = 8.0
+TYPE_PANEL_PT = 6.5
+TYPE_BODY_PT = 6.0
+TYPE_CAPTION_PT = 5.5
 
 # Valores por defecto del render.
 DPI = 300
