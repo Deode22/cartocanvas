@@ -27,8 +27,10 @@ from .export import exportar
 from .i18n import formatear, formatear_entero, normalizar_idioma, traducir
 from .layers import CapaBase
 from .styles import (
+    Bloques,
     Clase,
     Estilo,
+    EstiloTitulo,
     Geometria,
     Leyenda,
     RasterPaleta,
@@ -37,6 +39,7 @@ from .styles import (
 )
 
 __all__ = [
+    "Bloques",
     "CRSError",
     "CapaBase",
     "CartoCanvasError",
@@ -44,6 +47,7 @@ __all__ = [
     "Clase",
     "Dato",
     "Estilo",
+    "EstiloTitulo",
     "Geometria",
     "GeometryError",
     "LayerError",

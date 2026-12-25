@@ -22,9 +22,10 @@ wms_cache/
 htmlcov/
 coverage.xml
 
-# Generated outputs (examples)
+# Generated outputs (examples and review galleries)
 examples/.cache/
 examples/output/
+output/
 *.pkl
 
 # OS / editor

@@ -60,15 +60,30 @@ ESCALAS = [
     75000,
     100000,
     200000,
+    250000,
+    300000,
+    400000,
     500000,
+    600000,
+    750000,
+    1000000,
+    1500000,
+    2000000,
 ]
 
 # Escala por defecto del mapa de situacion.
 ESCALA_SITUACION_DEFECTO = 8_000_000
 
 # Pasos de reticula (metros) segun el ancho del mapa principal.
-PASOS_RETICULA = [100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000]
+PASOS_RETICULA = [
+    100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000,
+    250000, 500000, 1000000,
+]
 PASOS_RETICULA_SITUACION = [100_000, 250_000, 500_000, 1_000_000]
+# Target number of coordinate labels on each edge of the main map. Both axes
+# are computed independently so the bottom and left edges show a similar count
+# regardless of extent, paper size, orientation or template.
+RETICULA_ETIQUETAS_OBJETIVO = 6
 
 # Barra de escala: tramo minimo por segmento (evita solape de etiquetas) y
 # ancho maximo total de la barra.
@@ -76,7 +91,10 @@ TRAMO_OBJETIVO_SEG_MM = 6.0
 ANCHO_MAX_BARRA_MM = 60.0
 
 # Identidad visual por defecto.
+# Palette: deep navy for structure, warm paper for maps, a single terracotta
+# accent, and neutral greys for rules and secondary type.
 COLOR_CORPORATIVO = "#1f3864"
+COLOR_ACENTO = "#C8553D"
 COLOR_GRIS = "#9aa5b6"
 COLOR_TEXTO = "#1a1a1a"
 COLOR_MUTED = "#555555"
@@ -85,6 +103,7 @@ COLOR_FONDO = "#FDFAF5"
 COLOR_MARCADOR = "#e0121a"
 COLOR_PAPEL = "#FFFFFF"
 COLOR_PANEL = "#FFFFFF"
+COLOR_PANEL_SUAVE = "#F4F6FA"
 FUENTE_TITULOS = "DejaVu Sans"
 FUENTE_CUERPO = "DejaVu Sans"
 

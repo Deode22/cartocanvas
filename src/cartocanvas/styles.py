@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from dataclasses import fields as dataclass_fields
 
 from .defaults import (
+    COLOR_ACENTO,
     COLOR_CORPORATIVO,
     COLOR_FONDO,
     COLOR_GRIS,
@@ -18,6 +20,7 @@ from .defaults import (
     COLOR_MARCADOR,
     COLOR_MUTED,
     COLOR_PANEL,
+    COLOR_PANEL_SUAVE,
     COLOR_PAPEL,
     COLOR_TEXTO,
     FUENTE_CUERPO,
@@ -27,6 +30,42 @@ from .defaults import (
 # ---------------------------------------------------------------------------
 # Identidad visual
 # ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class EstiloTitulo:
+    """Aspecto configurable de los bloques de titulo.
+
+    The default values reproduce the editorial poster title: a translucent
+    tinted fill (the corporate colour at 10 % opacity), coloured corporate
+    navy title, muted subtitle/metadata and a slim terracotta accent bar.
+    ``color_fondo``, ``color_texto``, ``color_subtitulo``, ``color_meta``,
+    ``color_acento`` and ``sombra_color`` set to ``None`` inherit the
+    corresponding ``Estilo`` token, so changing the corporate palette also
+    recolours the titles by default.
+
+    ``opacidad_fondo`` controls the translucency of the shaded title card and
+    ``sombra_opacidad`` adds an optional offset drop shadow behind it.
+    """
+
+    color_fondo: str | None = None
+    opacidad_fondo: float = 0.10
+    color_texto: str | None = None
+    color_subtitulo: str | None = None
+    color_meta: str | None = None
+    color_acento: str | None = None
+    mostrar_acento: bool = True
+    sombra_opacidad: float = 0.0
+    sombra_color: str | None = None
+    sombra_offset_mm: float = 1.2
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= float(self.opacidad_fondo) <= 1.0:
+            raise ValueError("opacidad_fondo debe estar entre 0 y 1")
+        if not 0.0 <= float(self.sombra_opacidad) <= 1.0:
+            raise ValueError("sombra_opacidad debe estar entre 0 y 1")
+        if float(self.sombra_offset_mm) < 0:
+            raise ValueError("sombra_offset_mm no puede ser negativo")
 
 
 @dataclass(frozen=True)
@@ -46,6 +85,90 @@ class Estilo:
     # tinted panel can be configured without touching the map background.
     color_papel: str = COLOR_PAPEL
     color_panel: str = COLOR_PANEL
+    color_panel_suave: str = COLOR_PANEL_SUAVE
+    color_acento: str = COLOR_ACENTO
+    # Unified title-card style (poster look by default for every template).
+    estilo_titulo: EstiloTitulo = field(default_factory=EstiloTitulo)
+
+
+# ---------------------------------------------------------------------------
+# Bloques activables de la composicion
+# ---------------------------------------------------------------------------
+
+_BLOQUES_ALIAS: dict[str, str] = {
+    "title": "titulo",
+    "subtitle": "subtitulo",
+    "company": "empresa",
+    "author": "empresa",
+    "legend": "leyenda",
+    "locator": "situacion",
+    "mapa_situacion": "situacion",
+    "situation": "situacion",
+    "situation_map": "situacion",
+    "scale": "escala",
+    "scale_bar": "escala",
+    "north": "norte",
+    "north_arrow": "norte",
+    "metadata": "datos",
+    "cartouche": "datos",
+    "metadatos": "datos",
+    "cajetin": "datos",
+    "sources": "fuentes",
+    "source": "fuentes",
+    "source_data": "fuentes",
+    "fuente_datos": "fuentes",
+    "notes": "notas",
+    "logos": "logo",
+}
+
+
+@dataclass(frozen=True)
+class Bloques:
+    """Activa o desactiva de forma independiente cada bloque del plano.
+
+    Todos los bloques estan activos por defecto. Un bloque cuyo contenido no
+    existe (por ejemplo ``notas`` sin texto o ``fuentes`` sin capas base ni
+    fuente declarada) se omite automaticamente y el motor de layout
+    redistribuye su espacio.
+    """
+
+    titulo: bool = True
+    subtitulo: bool = True
+    empresa: bool = True
+    leyenda: bool = True
+    situacion: bool = True
+    escala: bool = True
+    norte: bool = True
+    datos: bool = True
+    fuentes: bool = True
+    notas: bool = True
+    logo: bool = True
+
+    @classmethod
+    def desde(cls, valor: object) -> Bloques:
+        """Normaliza ``None``, un ``Bloques`` o un diccionario con alias."""
+        if valor is None:
+            return cls()
+        if isinstance(valor, cls):
+            return valor
+        if isinstance(valor, dict):
+            validos = {f.name for f in dataclass_fields(cls)}
+            datos: dict[str, bool] = {}
+            for clave, activo in valor.items():
+                nombre = _BLOQUES_ALIAS.get(
+                    str(clave).strip().lower(), str(clave).strip().lower()
+                )
+                if nombre not in validos:
+                    raise ValueError(
+                        f"Bloque desconocido: {clave!r}. Usa: "
+                        + ", ".join(sorted(validos))
+                    )
+                datos[nombre] = bool(activo)
+            return cls(**datos)
+        raise TypeError("bloques debe ser Bloques, un dict o None")
+
+    def activo(self, nombre: str) -> bool:
+        return bool(getattr(self, nombre))
 
 
 # ---------------------------------------------------------------------------

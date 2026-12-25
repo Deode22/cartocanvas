@@ -74,6 +74,55 @@ class TestEstiloFrozen:
             e.color_corporativo = "#000000"
 
 
+class TestEstiloTitulo:
+    def test_por_defecto_es_estilo_poster(self):
+        from cartocanvas.styles import EstiloTitulo
+
+        assert Estilo().estilo_titulo == EstiloTitulo()
+        t = EstiloTitulo()
+        # Editorial poster look: translucent tinted fill, colours inherited
+        # from the Estilo palette (navy title, muted subtitle, terracotta bar).
+        assert 0.0 < t.opacidad_fondo < 1.0
+        assert t.color_fondo is None
+        assert t.color_texto is None
+        assert t.color_subtitulo is None
+        assert t.color_meta is None
+        assert t.color_acento is None
+        assert t.mostrar_acento is True
+        assert t.sombra_opacidad == 0.0
+
+    def test_configurable_y_frozen(self):
+        from cartocanvas.styles import EstiloTitulo
+
+        t = EstiloTitulo(
+            color_fondo="#112233",
+            opacidad_fondo=0.7,
+            color_texto="#FFEEDD",
+            color_subtitulo="#AABBCC",
+            color_meta="#DDEEFF",
+            sombra_opacidad=0.35,
+            sombra_color="#000000",
+            sombra_offset_mm=2.0,
+        )
+        assert t.opacidad_fondo == 0.7
+        with pytest.raises(AttributeError):
+            t.color_texto = "#000000"
+
+    @pytest.mark.parametrize(
+        "kwargs", [
+            {"opacidad_fondo": 1.2},
+            {"opacidad_fondo": -0.1},
+            {"sombra_opacidad": 2.0},
+            {"sombra_offset_mm": -1.0},
+        ],
+    )
+    def test_valida_rangos(self, kwargs):
+        from cartocanvas.styles import EstiloTitulo
+
+        with pytest.raises(ValueError):
+            EstiloTitulo(**kwargs)
+
+
 class TestCrs:
     def test_auto_utm_norte(self):
         crs = auto_utm_crs((0, 30, 0, 31), "EPSG:4326")
