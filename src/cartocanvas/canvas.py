@@ -47,7 +47,12 @@ from .defaults import (
     TYPE_SUBTITLE_PT,
     TYPE_TITLE_PT,
 )
-from .exceptions import CartoCanvasError, LayoutError
+from .exceptions import (
+    CartoCanvasError,
+    GeometryError,
+    LayoutError,
+    RasterError,
+)
 from .export import exportar
 from .grid import reticula_principal, reticula_situacion
 from .i18n import formatear, formatear_entero, normalizar_idioma, traducir
@@ -255,23 +260,40 @@ class CartoMap:
         if isinstance(entrada, (RasterRampa, RasterPaleta)):
             import rasterio
 
-            with rasterio.open(entrada.archivo) as src:
-                if src.crs is None:
-                    raise CartoCanvasError(
-                        f"El raster {entrada.archivo} no tiene CRS"
+            try:
+                with rasterio.open(entrada.archivo) as src:
+                    if src.crs is None:
+                        raise RasterError(
+                            f"El raster {entrada.archivo} no tiene CRS"
+                        )
+                    return (
+                        src.crs,
+                        (src.bounds.left, src.bounds.bottom,
+                         src.bounds.right, src.bounds.top),
                     )
-                return (
-                    src.crs,
-                    (src.bounds.left, src.bounds.bottom,
-                     src.bounds.right, src.bounds.top),
-                )
+            except OSError as exc:
+                raise RasterError(
+                    f"Raster no encontrado: {entrada.archivo}"
+                ) from exc
         if isinstance(entrada, Geometria):
             from .layers import _a_gdf
 
             gdf = _a_gdf(entrada.fuente)
+            if (
+                len(gdf) == 0
+                or gdf.geometry.isna().all()
+                or gdf.geometry.is_empty.all()
+            ):
+                raise GeometryError(
+                    "La geometria esta vacia (sin geometrias validas que "
+                    "dibujar)"
+                )
+            if gdf.crs is None and entrada.crs:
+                gdf = gdf.set_crs(entrada.crs, allow_override=True)
             if gdf.crs is None:
-                raise CartoCanvasError(
-                    "La geometria necesita CRS (to_crs() o ruta con CRS)"
+                raise GeometryError(
+                    "La geometria necesita CRS (pasa un GeoDataFrame con "
+                    "CRS, un archivo con CRS o el parametro crs= de Geometria)"
                 )
             return gdf.crs, tuple(gdf.total_bounds)
         return None
