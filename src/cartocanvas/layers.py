@@ -396,7 +396,11 @@ def _a_gdf(fuente: Any):
 
 def cargar_geometria(entrada: Geometria, crs_objetivo) -> GeometriaDatos:
     gdf = _a_gdf(entrada.fuente)
-    if len(gdf) == 0:
+    if (
+        len(gdf) == 0
+        or gdf.geometry.isna().all()
+        or gdf.geometry.is_empty.all()
+    ):
         raise GeometryError(
             "La geometria esta vacia (sin geometrias validas que dibujar)"
         )

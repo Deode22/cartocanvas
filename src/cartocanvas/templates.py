@@ -223,8 +223,9 @@ def _medir_titulo_panel(
         for line in wrapped:
             lh = line.size * 0.3528 * 1.16
             lineas.append({
-                "texto": str(line), "size": line.size, "weight": "bold",
-                "color": "#FFFFFF", "y_top": cursor, "h": lh,
+                "rol": "titulo", "texto": str(line), "size": line.size,
+                "weight": "bold", "color": "#FFFFFF", "y_top": cursor,
+                "h": lh,
             })
             cursor += lh + mm(0.35)
 
@@ -239,8 +240,9 @@ def _medir_titulo_panel(
         for line in wrapped:
             lh = line.size * 0.3528 * 1.2
             lineas.append({
-                "texto": str(line), "size": line.size, "weight": "normal",
-                "color": "#D6E0EE", "y_top": cursor, "h": lh,
+                "rol": "subtitulo", "texto": str(line), "size": line.size,
+                "weight": "normal", "color": "#D6E0EE", "y_top": cursor,
+                "h": lh,
             })
             cursor += lh + mm(0.25)
 

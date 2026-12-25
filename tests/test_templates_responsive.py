@@ -12,6 +12,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from cartocanvas.canvas import CartoMap, Dato
+from cartocanvas.defaults import FUENTE_CUERPO
 from cartocanvas.exceptions import LayoutError
 from cartocanvas.export import exportar
 from cartocanvas.layout import Layout, barra_escala
@@ -614,6 +615,72 @@ class TestExportar:
             assert any(
                 tuple(round(c, 3) for c in to_rgba(t.get_color())[:3]) == navy
                 for t in fig.texts
+            )
+        finally:
+            plt.close(fig)
+
+    def test_poster_titulo_panel_subtitulo_con_rol_y_sin_desbordar(self):
+        from cartocanvas.metrics import ancho_texto_mm
+
+        lay = Layout.cargar(
+            "poster", "A4", orientacion="horizontal",
+            contenido={
+                "titulo": "Estudio de erosión de suelos",
+                "subtitulo": "Comarca de Granada · escenario actual",
+                "empresa": "CartoCanvas S.L.",
+                "fecha": "24/12/2026",
+                "fuentes": "Modelo RUSLE 2026",
+            },
+        )
+        zona = lay.zonas["banda_titulo"]
+        lineas = zona["render"]["lineas"]
+        subtitulos = [
+            ln for ln in lineas if ln["size"] == pytest.approx(8.5)
+        ]
+        titulos = [ln for ln in lineas if ln["size"] == pytest.approx(15.0)]
+        assert titulos and all(
+            ln.get("rol") == "titulo" for ln in titulos
+        )
+        assert subtitulos and all(
+            ln.get("rol") == "subtitulo" for ln in subtitulos
+        )
+        assert all(
+            ln.get("weight") == "normal" for ln in subtitulos
+        )
+        ancho_util = zona["w"] - 6.0
+        for linea in lineas:
+            assert ancho_texto_mm(
+                linea["texto"], linea["size"], FUENTE_CUERPO,
+                weight=linea["weight"],
+            ) <= ancho_util + 0.05
+
+        fig = plt.figure(figsize=(8, 6))
+        try:
+            fig.cc_layout = lay
+            m = CartoMap(
+                titulo="Estudio de erosión de suelos",
+                subtitulo="Comarca de Granada · escenario actual",
+                empresa="CartoCanvas S.L.",
+                fecha="24/12/2026",
+            )
+            m._dibujar_banda_titulo(
+                fig, lay, m.estilo, m._estilo_titulo_efectivo()
+            )
+            from matplotlib.colors import to_rgba
+
+            subs = [
+                t for t in fig.texts
+                if t.get_text() in {ln["texto"] for ln in subtitulos}
+            ]
+            assert subs
+            assert all(t.get_fontweight() == "normal" for t in subs)
+            muted = tuple(
+                round(c, 3) for c in to_rgba(m.estilo.color_muted)[:3]
+            )
+            assert all(
+                tuple(round(c, 3) for c in to_rgba(t.get_color())[:3])
+                == muted
+                for t in subs
             )
         finally:
             plt.close(fig)

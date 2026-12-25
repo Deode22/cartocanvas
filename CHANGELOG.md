@@ -63,12 +63,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   metrics, preventing overlaps such as `300400 m`.
 - `README.md` rewritten with template, block, title-style, size and export
   examples.
+- Added the Spanish task-oriented usage guide `docs/guia_uso.md` (quick start
+  without network, templates, blocks, dynamic legend, styles, exports, error
+  reference and gallery verification) and linked it from the README.
 
 ### Removed
 - The QR block (`Bloques.qr`, `CartoMap.qr_texto`, `_dibujar_qr`) and the
   `qrcode` dependency, along with its space in every template and gallery.
 
 ### Fixed
+- Horizontal `poster` title card subtitles now keep their `subtitulo` role,
+  rendering with the muted subtitle colour and normal weight; previously they
+  inherited the bold title style and could overflow the panel edge on short
+  side panels.
+- Geometry CRS resolution for `CartoMap._scan` now honours `Geometria.crs`
+  for Shapely/WKT sources (the same rule already used when loading layers),
+  and rejects empty geometries with `GeometryError`. Missing/unreadable
+  rasters now raise `RasterError` instead of a raw rasterio error.
 - Main-map coordinate grid is now responsive: the grid step is selected per
   axis with nice round UTM values so the bottom and left edges always show
   roughly the same number of labels (about six) across extents, paper sizes,

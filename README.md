@@ -292,6 +292,17 @@ long notes/sources. Real-data samples confirm the aspect ratio, graticule,
 basemap attribution, geometry overlay and locator behaviour with Spanish
 municipal geometries.
 
+## Documentation
+
+- [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: inicio
+  rápido sin red, plantillas, bloques, leyenda dinámica, estilos, exportación,
+  errores frecuentes y verificación de galerías.
+- [`docs/design_standards.md`](docs/design_standards.md) — reglas
+  cartográficas y editoriales aplicadas (ISO 216, ISO 5457, ISO 7200,
+  ISO 19115, IGN/OGC) y arquitectura de plantillas.
+- [`docs/audit_summary.md`](docs/audit_summary.md) — resumen de la auditoría,
+  hallazgos corregidos, mejoras implementadas y resultados de las pruebas.
+
 ## Development
 
 ```bash
