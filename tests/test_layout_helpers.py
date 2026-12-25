@@ -41,8 +41,19 @@ class TestHelpers:
     def test_flecha_norte_crea_flecha(self, fig):
         ax = fig.add_subplot(111)
         flecha_norte(ax, 100, 100, 1.0)
-        # No debe lanzar y debe dejar un text/annotation.
-        assert ax.texts or ax.patches
+        # Two symmetric halves + the N label, without the old accent pivot.
+        assert len(ax.patches) == 2
+        assert ax.texts
+
+    def test_flecha_norte_sin_punto_de_acento(self, fig):
+        from matplotlib.colors import to_rgba
+
+        ax = fig.add_subplot(111)
+        flecha_norte(ax, 10, 10, 1.0, acento="#C8553D")
+        acento = tuple(round(c, 3) for c in to_rgba("#C8553D")[:3])
+        for patch in ax.patches:
+            color = patch.get_facecolor()
+            assert tuple(round(c, 3) for c in color[:3]) != acento
 
     def test_nueva_caja_devuelve_axes(self, fig):
         lay = Layout.cargar("default")

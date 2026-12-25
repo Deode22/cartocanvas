@@ -5,6 +5,84 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- Three purpose-built portrait templates with the cartouche always at the
+  bottom: `vertical_normalized` (technical), `vertical_poster` (editorial,
+  title card on top) and `vertical_commercial` (commercial banner, locator
+  and logo contact row). Vertical sheets are no longer squashed landscape
+  layouts; landscape families asked for vertical dispatch to these families.
+- Unified editorial poster-style title card for every template by default:
+  translucent tinted fill (corporate colour at 10 % opacity), coloured
+  corporate-navy title, muted subtitle/metadata, terracotta accent bar and the
+  `PLANO CARTOGRÁFICO` eyebrow on portrait heroes. Configurable through the
+  frozen `EstiloTitulo` dataclass (or `Estilo.estilo_titulo`): background
+  colour and opacity, title/subtitle/metadata/accent colours and an optional
+  drop shadow (colour, opacity and offset).
+- Real-data Spain validation gallery (`examples/generate_spain_gallery.py`)
+  using real Vega de Granada municipal geometries over Esri/IGN basemaps and
+  Esri Community Map vector locator tiles, output in
+  `output/review/espana/`.
+- Deterministic responsive layout engine with three landscape family
+  templates (`normalized`, `poster`, `default`) for A4/A3, plus the three
+  portrait families above. Default orientation is landscape for landscape
+  families and portrait for portrait families.
+- Frozen `Bloques` toggles (Spanish names and English aliases) for title,
+  subtitle, organisation, legend, locator, scale, north arrow, metadata,
+  sources, notes and logo, with automatic space redistribution.
+- Dynamic legend sizing (`legend.py`, `templates.py`) with 1–4 columns,
+  range-aware minimum column width, pitch compression and `… +N` truncation.
+- Poster sidebar with a 3/4 map + 1/4 panel split, configurable left/right
+  panel, single elevated card and sparse-content card wrapping.
+- Optional ISO 5457 binding margin (`margen_encuadernacion`), notes, logo
+  block, source strip, drawing code, version and author metadata.
+- Hermetic full render matrix (3 templates × A4/A3 × landscape/portrait ×
+  3 stress scenarios × PDF/PNG) and gallery generator
+  (`examples/generate_gallery.py` → `output/review/`).
+- `docs/design_standards.md` reviewing ISO 216, ISO 5457, ISO 7200,
+  ISO 19115, IGN/OGC and editorial design rules.
+- Cached real-font text metrics (`metrics.py`) and text wrapping helpers.
+
+### Changed
+- Export writes a high-resolution PNG at the configured DPI (300 by default)
+  with an optional `salida_png` path, and embeds TrueType text in the PDF
+  (`pdf.fonttype=42`) with document metadata.
+- Visual identity refreshed: poster-style title cards everywhere, soft map
+  shadow plates, card headers with accent tabs, clean two-tone north arrow,
+  zebra metadata tables and legend column dividers. The technical portrait
+  template balances notes and locator so the map stays dominant.
+- `normalized` landscape now caps its cartouche band so the main map occupies
+  two thirds of the sheet height (A4 and A3) with the standard information
+  blocks; removing blocks lets the map grow beyond that share. Its cartouche
+  uses four measured columns (metadata, legend/notes, locator, north/scale).
+- The representative fraction `1:N` is drawn with the graphic scale bar
+  (including a stacked compact mode for narrow columns) instead of being
+  repeated in the metadata table.
+- Scale bar labels adapt to the panel width and are measured with real font
+  metrics, preventing overlaps such as `300400 m`.
+- `README.md` rewritten with template, block, title-style, size and export
+  examples.
+
+### Removed
+- The QR block (`Bloques.qr`, `CartoMap.qr_texto`, `_dibujar_qr`) and the
+  `qrcode` dependency, along with its space in every template and gallery.
+
+### Fixed
+- Main-map coordinate grid is now responsive: the grid step is selected per
+  axis with nice round UTM values so the bottom and left edges always show
+  roughly the same number of labels (about six) across extents, paper sizes,
+  orientations and templates, instead of leaving edges with only one to three
+  coordinates. Small panels cap the count to avoid label collisions.
+- Removed the red accent pivot dot from the north arrow so it stays neutral
+  and legible at small sizes.
+- Source strips now re-wrap to the final allocated height so long
+  attributions never overflow a compressed sidebar card.
+- Text blocks wrap, shrink or truncate within their measured boxes instead of
+  drawing past panel borders.
+- Locator map extent matches its inner rectangle exactly (no letterboxing) and
+  enforces a legible minimum study-area marker.
+
 ## [0.1.1] - 2026-09-24
 
 ### Fixed

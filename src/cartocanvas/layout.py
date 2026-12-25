@@ -18,9 +18,7 @@ import os
 from dataclasses import dataclass, field
 
 from matplotlib.colors import to_rgba
-from matplotlib.font_manager import FontProperties
 from matplotlib.patches import Polygon, Rectangle
-from matplotlib.textpath import TextPath
 
 from .defaults import (
     ANCHO_MAX_BARRA_MM,
@@ -31,31 +29,67 @@ from .defaults import (
     TRAMO_OBJETIVO_SEG_MM,
     TYPE_PANEL_PT,
 )
-from .estilos import (
-    ESTILOS,
-    FORMATO_POR_DEFECTO,
-    _escalar,
-    factor_formato,
-    formato_pagina,
-)
+from .estilos import ESTILOS, FORMATO_POR_DEFECTO
 from .exceptions import LayoutError
 from .i18n import formatear_entero
+from .metrics import (
+    TextoAjustado as TextoAjustado,
+)
+from .metrics import (
+    ajustar_texto as ajustar_texto,
+)
+from .metrics import (
+    ancho_texto_mm as ancho_texto_mm,
+)
 from .styles import Estilo
 
 _TRAMOS_REDONDOS = sorted(
     f * 10**k for k in range(10) for f in (1, 2, 5)
 )
 
-# Anchos medios de etiqueta a fontsize 5 (DejaVu Sans) y hueco minimo, en mm.
-_DIGITO_MM = 3.3 * 25.4 / 72.0
-_SUFIJO_MM = 7.1 * 25.4 / 72.0  # " m"
-_HUECO_MM = 1.0
+# Hueco minimo entre etiquetas consecutivas de la barra de escala, en mm.
+_HUECO_ETIQUETA_MM = 0.9
 
 
-def _espaciado_minimo_mm(seg: int, factor: float = 1.0) -> float:
-    """Espaciado de segmento (mm) que evita el solape de etiquetas."""
-    n = len(str(4 * seg))
-    return ((_DIGITO_MM * (2 * n) + _SUFIJO_MM) / 2 + _HUECO_MM) * factor
+def _modo_etiquetas_escala(
+    seg: int,
+    seg_mm: float,
+    factor: float,
+    lang: str,
+) -> str | None:
+    """Return the densest label layout that avoids overlaps for this bar.
+
+    ``all`` labels every segment boundary (0, 1, 2, 3, 4), ``even`` labels the
+    even boundaries (0, 2, 4) and ``ends`` labels only both ends. The last
+    label is right-aligned and carries the unit (``m``), so its full width is
+    measured from the end of the bar rather than centred on the tick.
+    """
+    from .metrics import ancho_texto_mm
+
+    tam = 5.5 * factor
+    gap = _HUECO_ETIQUETA_MM * factor
+
+    def ancho(indice: int) -> float:
+        texto = formatear_entero(indice * seg, lang)
+        if indice == 4:
+            texto += " m"
+        return ancho_texto_mm(texto, tam, "DejaVu Sans")
+
+    w = {i: ancho(i) for i in range(5)}
+    # Last tick is right-aligned: its centre is w[4]/2 closer to the previous
+    # tick, so the previous centred label needs w[3]/2 + w[4] + gap of room.
+    if all(
+        seg_mm >= (w[i] + w[i + 1]) / 2 + gap for i in range(3)
+    ) and seg_mm >= w[3] / 2 + w[4] + gap:
+        return "all"
+    if (
+        2 * seg_mm >= (w[0] + w[2]) / 2 + gap
+        and 2 * seg_mm >= w[2] / 2 + w[4] + gap
+    ):
+        return "even"
+    if 4 * seg_mm >= w[0] / 2 + w[4] + gap:
+        return "ends"
+    return None
 
 
 def _layout(fig) -> Layout:
@@ -66,101 +100,10 @@ def _layout(fig) -> Layout:
 
 
 # ---------------------------------------------------------------------------
-# Text measurement / auto-fit
+# Text measurement / auto-fit (re-exported from metrics)
 # ---------------------------------------------------------------------------
 
-_PT_A_MM = 25.4 / 72.0
-
-
-class TextoAjustado(str):
-    """A string that also carries the font size used to make it fit.
-
-    Subclassing ``str`` keeps it usable anywhere a plain string is expected
-    (``ancho_texto_mm``, ``Axes.text``, f-strings) while exposing ``.size`` for
-    callers that need the reduced font size.
-    """
-
-    size: float
-
-    def __new__(cls, texto: str, size: float) -> TextoAjustado:
-        obj = super().__new__(cls, texto)
-        obj.size = float(size)
-        return obj
-
-
-def ancho_texto_mm(
-    texto: str | None,
-    size: float,
-    family: str,
-    weight: str = "normal",
-) -> float:
-    """Width of ``texto`` in millimetres at ``size`` points.
-
-    Uses ``matplotlib.textpath.TextPath`` so the measurement matches the
-    font actually used by the renderer. Empty text measures zero. If the
-    font backend cannot measure a glyph, a conservative DejaVu-like fallback
-    is used instead of raising during composition.
-    """
-    if not texto:
-        return 0.0
-    try:
-        prop = FontProperties(family=family, weight=weight)
-        path = TextPath((0, 0), str(texto), size=size, prop=prop)
-        return float(path.get_extents().width) * _PT_A_MM
-    except Exception:
-        return len(str(texto)) * size * 0.55 * _PT_A_MM
-
-
-def ajustar_texto(
-    texto: str | None,
-    max_w_mm: float,
-    size: float,
-    family: str,
-    weight: str = "normal",
-    min_size: float = 4.0,
-) -> TextoAjustado:
-    """Shrink and, if needed, truncate ``texto`` so it fits ``max_w_mm``.
-
-    The font size is reduced in 0.25 pt steps down to ``min_size``. If the
-    text still does not fit, it is truncated with an ellipsis at the minimum
-    size. The returned ``TextoAjustado`` behaves like ``str`` and exposes the
-    final size through ``.size``.
-    """
-    texto = "" if texto is None else str(texto)
-    if not texto or max_w_mm <= 0:
-        return TextoAjustado("", size)
-    min_size = min(min_size, size)
-
-    def _ancho(valor: str, tam: float) -> float:
-        return ancho_texto_mm(valor, tam, family, weight)
-
-    if _ancho(texto, size) <= max_w_mm:
-        return TextoAjustado(texto, size)
-
-    tam = size
-    while tam > min_size + 1e-9:
-        tam = max(min_size, tam - 0.25)
-        if _ancho(texto, tam) <= max_w_mm:
-            return TextoAjustado(texto, tam)
-
-    if _ancho(texto, min_size) <= max_w_mm:
-        return TextoAjustado(texto, min_size)
-
-    elipsis = "…"
-    if _ancho(elipsis, min_size) > max_w_mm:
-        return TextoAjustado("", min_size)
-
-    lo, hi = 0, len(texto)
-    while lo < hi:
-        mid = (lo + hi + 1) // 2
-        candidato = texto[:mid].rstrip() + elipsis
-        if _ancho(candidato, min_size) <= max_w_mm:
-            lo = mid
-        else:
-            hi = mid - 1
-    return TextoAjustado(texto[:lo].rstrip() + elipsis, min_size)
-
-
+# ---------------------------------------------------------------------------
 # ---------------------------------------------------------------------------
 # Validacion de layouts
 # ---------------------------------------------------------------------------
@@ -269,6 +212,7 @@ class Layout:
     pagina_mm: tuple[float, float]
     margen: float
     zonas: dict = field(default_factory=dict)
+    plantilla: str = ""
 
     @property
     def page_w(self) -> float:
@@ -304,9 +248,36 @@ class Layout:
         return self.mm(CABECERA_MM)
 
     @classmethod
-    def cargar(cls, nombre: str, formato: str | None = None) -> Layout:
-        if nombre in ESTILOS:
-            return cls.desde_estilo(nombre, formato)
+    def cargar(
+        cls,
+        nombre: str,
+        formato: str | None = None,
+        *,
+        orientacion: str | None = None,
+        bloques: object = None,
+        contenido: dict | None = None,
+        panel_pos: str | None = "right",
+        margen_encuadernacion: float = 0.0,
+    ) -> Layout:
+        """Load a built-in family template or an editable JSON layout.
+
+        ``default``, ``normalized`` and ``poster`` accept any A4/A3 size and
+        either orientation, plus block toggles and measured content for the
+        responsive layout engine. JSON layouts remain exact, format-specific
+        sheets for backwards compatibility.
+        """
+        from .templates import es_plantilla
+
+        if nombre in ESTILOS or es_plantilla(nombre):
+            return cls.desde_estilo(
+                nombre,
+                formato,
+                orientacion=orientacion,
+                bloques=bloques,
+                contenido=contenido,
+                panel_pos=panel_pos,
+                margen_encuadernacion=margen_encuadernacion,
+            )
         ruta = os.path.join(
             os.path.dirname(__file__), "assets", "layouts", f"{nombre}.json"
         )
@@ -322,30 +293,55 @@ class Layout:
                 f"{str(formato).upper()}. Usa un layout {str(formato).upper()} "
                 "o un estilo (default/normalized/poster) para escalar."
             )
+        if orientacion is not None:
+            from .templates import normalizar_orientacion
+
+            pedida = normalizar_orientacion(orientacion)
+            if pedida != datos["orientacion"]:
+                raise LayoutError(
+                    f"El layout '{nombre}' es {datos['orientacion']}; usa los "
+                    "estilos default/normalized/poster para cambiar de "
+                    "orientacion."
+                )
         return cls(
             formato=formato_json,
             orientacion=datos["orientacion"],
             pagina_mm=tuple(datos["pagina_mm"]),
             margen=datos.get("margen", 7.0),
             zonas=datos.get("zonas", {}),
+            plantilla=nombre,
         )
 
     @classmethod
-    def desde_estilo(cls, nombre: str, formato: str | None = None) -> Layout:
-        estilo = ESTILOS[nombre]
-        orientacion = estilo["orientacion"]
-        fmt = (formato or FORMATO_POR_DEFECTO).upper()
-        factor = factor_formato(fmt, orientacion)
-        zonas = {
-            key: _escalar(z, factor)
-            for key, z in estilo["zonas"].items()
-        }
-        return cls(
-            formato=fmt,
+    def desde_estilo(
+        cls,
+        nombre: str,
+        formato: str | None = None,
+        *,
+        orientacion: str | None = None,
+        bloques: object = None,
+        contenido: dict | None = None,
+        panel_pos: str | None = "right",
+        margen_encuadernacion: float = 0.0,
+    ) -> Layout:
+        from .templates import build_layout
+
+        datos = build_layout(
+            nombre,
+            formato or FORMATO_POR_DEFECTO,
             orientacion=orientacion,
-            pagina_mm=formato_pagina(fmt, orientacion),
-            margen=_escalar(estilo.get("margen", 7.0), factor),
-            zonas=zonas,
+            bloques=bloques,
+            contenido=contenido,
+            panel_pos=panel_pos,
+            margen_encuadernacion=margen_encuadernacion,
+        )
+        return cls(
+            formato=datos["formato"],
+            orientacion=datos["orientacion"],
+            pagina_mm=tuple(datos["pagina_mm"]),
+            margen=datos["margen"],
+            zonas=datos["zonas"],
+            plantilla=datos.get("plantilla", nombre),
         )
 
     def zona_mm(self, nombre: str) -> tuple[float, float, float, float]:
@@ -519,10 +515,10 @@ def rect_fig(
     x1: float,
     y1: float,
     *,
-    fc: str = "none",
-    ec: str | None = None,
+    fc: object = "none",
+    ec: object | None = None,
     lw: float = 0.8,
-    zorder: int = 5,
+    zorder: float = 5,
 ):
     layout = _layout(fig)
     fig.patches.append(
@@ -575,28 +571,27 @@ def swatch_fig(
 def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
     """Create a millimetre axes for a cartouche row.
 
-    The panel uses ``Estilo.color_panel`` instead of assuming white, honours
-    ``fondo``/``borde``/``sombra``, and draws a quiet header: a very light
-    corporate tint, a 0.8 pt rule and uppercase corporate type. The heavy
-    solid navy bar is reserved for the main title band.
+    Panels are quiet cards: ``Estilo.color_panel`` background, soft hairline
+    border, a tinted header strip with a slim accent tab and uppercase bold
+    section type. ``fondo``/``borde``/``sombra`` remain optional.
     """
     ax = layout.fig_axes(fig, zona["x0"], zona["y0"], zona["x1"], zona["y1"])
     ax.axis("off")
-    # Cartouche panels sit above a page-level shadow drawn by ``canvas``.
     ax.set_zorder(2)
-    # An axes carries a white background patch by default; hide it so
-    # ``fondo=False`` is genuinely transparent over maps or a warm page.
     ax.patch.set_visible(False)
     ax.set_xlim(0, zona["w"])
     ax.set_ylim(0, zona["h"])
     ancho, alto = zona["w"], zona["h"]
+
+    cajetin = layout.zonas.get("cajetin") or {}
+    estilo_panel = cajetin.get("estilo_panel", "tecnico")
 
     if zona.get("sombra"):
         offset = layout.mm(1.2)
         ax.add_patch(
             Rectangle(
                 (offset, -offset), ancho, alto,
-                fc=estilo.color_texto, alpha=0.18, ec="none",
+                fc=estilo.color_texto, alpha=0.16, ec="none",
                 clip_on=False, zorder=-8,
             )
         )
@@ -607,36 +602,56 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
         )
     if zona.get("borde", True):
         ax.add_patch(
-            Rectangle((0, 0), ancho, alto, fill=False,
-                      ec=estilo.color_linea, lw=layout.pt(BORDER_PT),
-                      clip_on=False, zorder=10)
+            Rectangle(
+                (0, 0), ancho, alto, fill=False,
+                ec=to_rgba(estilo.color_texto, 0.16),
+                lw=layout.pt(BORDER_PT * 0.85),
+                clip_on=False, zorder=10,
+            )
         )
 
     if zona.get("titulo") and alto > 0:
         alto_cab = min(layout.cabecera_mm, alto)
         pad = layout.mm(PANEL_PADDING_MM)
+        tint = 0.095 if estilo_panel == "comercial" else (
+            0.075 if estilo_panel == "editorial" else 0.06
+        )
         ax.add_patch(
             Rectangle(
                 (0, alto - alto_cab), ancho, alto_cab,
-                fc=to_rgba(estilo.color_corporativo, 0.06),
+                fc=to_rgba(estilo.color_corporativo, tint),
                 ec="none", clip_on=False, zorder=1,
+            )
+        )
+        tab_w = min(layout.mm(1.15), ancho * 0.12)
+        tab_color = (
+            estilo.color_acento
+            if estilo_panel in ("editorial", "comercial")
+            else estilo.color_corporativo
+        )
+        ax.add_patch(
+            Rectangle(
+                (0, alto - alto_cab), tab_w, alto_cab,
+                fc=tab_color, ec="none", clip_on=False, zorder=2,
             )
         )
         ax.plot(
             [0, ancho], [alto - alto_cab, alto - alto_cab],
-            color=estilo.color_corporativo, lw=layout.pt(PANEL_RULE_PT),
+            color=estilo.color_corporativo,
+            lw=layout.pt(PANEL_RULE_PT * (0.95 if estilo_panel == "editorial" else 0.75)),
             solid_capstyle="butt", clip_on=False, zorder=2,
         )
+        text_x = pad + tab_w + layout.mm(0.8)
         texto = ajustar_texto(
             str(zona["titulo"]).upper(),
-            max(1.0, ancho - 2 * pad),
+            max(1.0, ancho - text_x - pad),
             layout.pt(TYPE_PANEL_PT),
             estilo.fuente_titulos,
             weight="bold",
             min_size=layout.pt(4.2),
         )
         ax.text(
-            pad,
+            text_x,
             alto - alto_cab / 2,
             str(texto),
             ha="left",
@@ -658,27 +673,36 @@ def flecha_norte(
     s: float = 1.0,
     *,
     factor: float = 1.0,
+    color: str = "#1f3864",
+    acento: str = "#C8553D",  # kept for API compatibility; no pivot dot
+    texto: str = "#1a1a1a",
 ):
-    """Draw a north arrow; ``factor`` scales typography and stroke width."""
+    """Draw a clean two-tone north arrow; ``factor`` scales type and stroke.
+
+    The arrow has just the two symmetric halves (white outline / solid navy)
+    and the ``N`` label. The former accent pivot diamond was removed so the
+    symbol stays neutral and legible at small sizes.
+    """
+    del acento
     esc = s * factor
-    lw = 0.5 * factor
+    lw = 0.55 * factor
     ax.add_patch(
         Polygon(
-            [(x, y + 7.0 * esc), (x - 3.2 * esc, y - 0.2 * esc),
-             (x, y + 1.9 * esc)],
-            closed=True, fc="w", ec="k", lw=lw,
+            [(x, y + 7.1 * esc), (x - 3.0 * esc, y + 0.1 * esc),
+             (x, y + 2.0 * esc)],
+            closed=True, fc="white", ec=color, lw=lw, zorder=4,
         )
     )
     ax.add_patch(
         Polygon(
-            [(x, y + 7.0 * esc), (x + 3.2 * esc, y - 0.2 * esc),
-             (x, y + 1.9 * esc)],
-            closed=True, fc="k", ec="k", lw=lw,
+            [(x, y + 7.1 * esc), (x + 3.0 * esc, y + 0.1 * esc),
+             (x, y + 2.0 * esc)],
+            closed=True, fc=color, ec=color, lw=lw, zorder=4,
         )
     )
     ax.text(
-        x, y + 7.3 * esc, "N", ha="center", va="center",
-        fontsize=6.5 * factor, fontweight="bold",
+        x, y + 8.0 * esc - 0.3 * factor, "N", ha="center", va="center",
+        fontsize=6.6 * factor, fontweight="bold", color=texto, zorder=6,
     )
 
 
@@ -692,6 +716,9 @@ def barra_escala(
     izquierda: bool = False,
     factor: float = 1.0,
     lang: str = "ES",
+    color: str = "#1a1a1a",
+    texto_color: str = "#333333",
+    etiqueta_escala: str | None = None,
 ):
     """Barra de 4 segmentos con tramo redondo, ancho estable y etiquetas
     separadas. Por defecto queda centrada en ``x``; con ``izquierda=True``
@@ -701,29 +728,53 @@ def barra_escala(
     cuyo segmento mida al menos ``TRAMO_OBJETIVO_SEG_MM`` mm y deje hueco
     entre las etiquetas, de modo que la barra ocupe un ancho parecido sea cual
     sea la escala del plano. ``factor`` escala altura, tipografia y trazos.
+
+    When ``etiqueta_escala`` is provided (for example ``"Escala 1:15.000"``)
+    it is drawn right-aligned above the bar, keeping the representative
+    fraction visually paired with the graphic scale bar.
     """
     objetivo = TRAMO_OBJETIVO_SEG_MM * factor / 1000 * escala
-    # Candidatos que cubren el objetivo y caben en el ancho maximo; si ninguno
-    # cabe, se elige el mas fino posible para no dibujar una barra gigante.
+    # Candidatos que cubren el objetivo, caben en el ancho maximo y admiten
+    # alguna disposicion de etiquetas sin solapes. Si ninguno cubre el
+    # objetivo, se elige el mayor tramo redondo que quepa y sea legible.
     candidatos = [c for c in _TRAMOS_REDONDOS if c >= objetivo]
     if not candidatos:
         candidatos = list(_TRAMOS_REDONDOS)
     seg: float | None = None
+    seg_mm = 0.0
+    modo = "ends"
     for c in candidatos:
-        seg_mm = c / escala * 1000
-        if (seg_mm >= _espaciado_minimo_mm(c, factor)
-                and 4 * seg_mm <= ancho_max_mm):
-            seg = c
+        posible = c / escala * 1000
+        if 4 * posible > ancho_max_mm + 1e-9:
+            continue
+        modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+        if modo_c is not None:
+            seg, seg_mm, modo = c, posible, modo_c
             break
     if seg is None:
-        for c in candidatos:
-            seg_mm = c / escala * 1000
-            if 4 * seg_mm <= ancho_max_mm:
-                seg = c
+        # No candidate at or above the target fits: fall back to the largest
+        # round segment whose four divisions fit and whose labels are legible.
+        for c in reversed(_TRAMOS_REDONDOS):
+            posible = c / escala * 1000
+            if 4 * posible > ancho_max_mm + 1e-9:
+                continue
+            modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+            if modo_c is not None:
+                seg, seg_mm, modo = c, posible, modo_c
                 break
     if seg is None:
-        seg = candidatos[0]
-    seg_mm = seg / escala * 1000
+        # Last resort for extremely narrow panels: keep the narrowest round
+        # bar that fits the width; endpoint labels are clipped by the axes.
+        fitting = [
+            (c, c / escala * 1000) for c in _TRAMOS_REDONDOS
+            if 4 * (c / escala * 1000) <= ancho_max_mm + 1e-9
+        ]
+        if fitting:
+            seg, seg_mm = fitting[-1]
+        else:
+            seg = min(_TRAMOS_REDONDOS)
+            seg_mm = seg / escala * 1000
+        modo = "ends"
     x0 = x if izquierda else x - 2 * seg_mm
 
     alto = 1.6 * factor
@@ -737,9 +788,33 @@ def barra_escala(
     for i in range(4):
         ax.add_patch(
             Rectangle((x0 + i * seg_mm, y), seg_mm, alto,
-                      fc="k" if i % 2 else "w", ec="k", lw=lw)
+                      fc=color if i % 2 else "white", ec=color, lw=lw)
         )
+    # Label placements adapt to the available width: all boundaries, even
+    # boundaries, or only the ends. The final label is right-aligned so it
+    # never pokes past the bar into the panel border on narrow sidebars.
+    indices = {"all": (0, 1, 2, 3), "even": (0, 2), "ends": (0,)}[modo]
+    for i in indices:
         ax.text(x0 + i * seg_mm, y - sep, _etiqueta(i * seg),
-                ha="center", va="top", fontsize=tam)
+                ha="center", va="top", fontsize=tam, color=texto_color)
     ax.text(x0 + 4 * seg_mm, y - sep, f"{_etiqueta(4 * seg)} m",
-            ha="center", va="top", fontsize=tam)
+            ha="right", va="top", fontsize=tam, color=texto_color)
+    if etiqueta_escala:
+        etiqueta = ajustar_texto(
+            str(etiqueta_escala),
+            4 * seg_mm,
+            tam,
+            "DejaVu Sans",
+            weight="bold",
+            min_size=max(3.6 * factor, tam * 0.72),
+        )
+        ax.text(
+            x0 + 4 * seg_mm,
+            y + alto + 0.8 * factor,
+            str(etiqueta),
+            ha="right",
+            va="bottom",
+            fontsize=etiqueta.size,
+            fontweight="bold",
+            color=color,
+        )

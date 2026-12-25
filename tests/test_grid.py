@@ -7,7 +7,13 @@ import pytest
 from cartocanvas.canvas import _escala_y_extent
 from cartocanvas.defaults import ESCALAS, PASOS_RETICULA, PASOS_RETICULA_SITUACION
 from cartocanvas.exceptions import CartoCanvasError
-from cartocanvas.grid import _paso, reticula_principal, reticula_situacion
+from cartocanvas.grid import (
+    _elegir_paso,
+    _elegir_pasos,
+    _paso,
+    reticula_principal,
+    reticula_situacion,
+)
 
 
 class TestPasosRetícula:
@@ -47,6 +53,58 @@ class TestRetículas:
     def test_situacion_ancho_grande_no_rompe(self):
         ax = _axes()
         reticula_situacion(ax, (0, 0, 4_000_000, 3_000_000))
+
+
+class TestReticulaResponsiva:
+    def test_cada_eje_apunta_al_mismo_numero_de_etiquetas(self):
+        # Un mapa ancho (56 km) y otro mucho mas bajo (17 km) deben mostrar
+        # un numero de coordenadas parecido en sus bordes.
+        _, xs = _elegir_paso(425_000, 481_000, objetivo=6, max_etiquetas=20)
+        _, ys = _elegir_paso(4_100_000, 4_117_000, objetivo=6, max_etiquetas=20)
+        assert 5 <= len(xs) <= 8
+        assert 5 <= len(ys) <= 8
+        assert abs(len(xs) - len(ys)) <= 2
+
+    def test_span_grande_no_se_queda_con_dos_puntos(self):
+        _, posiciones = _elegir_paso(
+            0, 4_000_000, objetivo=6, max_etiquetas=20
+        )
+        assert len(posiciones) >= 5
+
+    def test_par_de_ejes_equilibra_los_dos_bordes(self):
+        xs, ys = _elegir_pasos(
+            (425_000, 4_100_000, 464_000, 4_140_000),
+            objetivo=6, max_x=24, max_y=20,
+        )
+        assert 5 <= len(xs) <= 8
+        assert 5 <= len(ys) <= 8
+        assert abs(len(xs) - len(ys)) <= 1
+
+    def test_span_pequeno_usa_paso_fino(self):
+        paso, posiciones = _elegir_paso(
+            430_000, 430_300, objetivo=6, max_etiquetas=20
+        )
+        assert paso <= 100
+        assert 5 <= len(posiciones) <= 8
+
+    def test_panel_muy_estrecho_limita_etiquetas(self):
+        # En un panel de 25 mm no caben 6 etiquetas UTM sin solaparse.
+        _, posiciones = _elegir_paso(
+            430_000, 435_000, objetivo=6, max_etiquetas=3
+        )
+        assert 1 <= len(posiciones) <= 3
+
+    def test_reticula_principal_mismo_numero_en_ambos_bordes(self):
+        ax = _axes()
+        reticula_principal(
+            ax, (425_000, 4_100_000, 481_000, 4_117_000),
+            ancho_mm=240, alto_mm=120,
+        )
+        etiquetas_x = [t for t in ax.texts if t.get_rotation() == 0]
+        etiquetas_y = [t for t in ax.texts if t.get_rotation() == 90]
+        assert 5 <= len(etiquetas_x) <= 8
+        assert 5 <= len(etiquetas_y) <= 8
+        assert abs(len(etiquetas_x) - len(etiquetas_y)) <= 2
 
 
 class TestEscalaYExtent:

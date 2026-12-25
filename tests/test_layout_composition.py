@@ -190,20 +190,30 @@ class TestComposicionCajetin:
 
     @pytest.mark.parametrize("nombre,formato", CASOS_ESTILO)
     def test_collar_mapa_titulo(self, nombre, formato):
-        if nombre not in ("normalized", "poster"):
-            return
-        lay = _cargar(nombre, formato)
-        _, my0, _, _ = lay.zona_mm("mapa_principal")
-        _, _, _, ty1 = lay.zona_mm("banda_titulo")
-        assert my0 - ty1 >= 4.0 - 1e-6, f"{nombre}: collar {my0 - ty1}"
+        if nombre == "normalized":
+            lay = _cargar(nombre, formato)
+            _, my0, _, _ = lay.zona_mm("mapa_principal")
+            _, _, _, ty1 = lay.zona_mm("banda_titulo")
+            assert my0 - ty1 >= 4.0 - 1e-6, f"{nombre}: collar {my0 - ty1}"
+        elif nombre == "poster":
+            lay = _cargar(nombre, formato)
+            _, _, mx1, _ = lay.zona_mm("mapa_principal")
+            tx0, _, _, _ = lay.zona_mm("banda_titulo")
+            assert tx0 - mx1 >= 3.0 - 1e-6, f"{nombre}: gutter {tx0 - mx1}"
 
     @pytest.mark.parametrize("nombre,formato", CASOS_ESTILO + CASOS_JSON)
     def test_localizador_minimo_y_aspecto(self, nombre, formato):
         lay = _cargar(nombre, formato)
         filas = _resolver(lay)
         sit = filas["situacion"]
-        assert sit["w"] >= 55.0 - 1e-6, nombre
-        assert sit["h"] >= 45.0 - 1e-6, nombre
+        if nombre == "normalized":
+            # The landscape normalized band is capped so the map keeps 2/3 of
+            # the sheet height; the locator stays a compact readable card.
+            assert sit["w"] >= 34.0 - 1e-6, nombre
+            assert sit["h"] >= 24.0 - 1e-6, nombre
+        else:
+            assert sit["w"] >= 55.0 - 1e-6, nombre
+            assert sit["h"] >= 45.0 - 1e-6, nombre
         aspecto = sit["w"] / sit["h"]
         assert 0.55 <= aspecto <= 1.9, f"{nombre}: aspecto {aspecto}"
 
@@ -226,16 +236,18 @@ class TestComposicionCajetin:
 
     def test_normalized_columnas_suman_ancho_mapa(self):
         lay = Layout.cargar("normalized", "A4")
-        filas = _resolver(lay)
-        datos = filas["datos"]
-        leyenda = filas["leyenda"]
-        situacion = filas["situacion"]
-        assert datos["x1"] <= leyenda["x0"]
-        assert leyenda["x1"] <= situacion["x0"]
+        filas = {
+            rid: f for rid, f in _resolver(lay).items() if rid != "fuentes"
+        }
+        from itertools import pairwise
+
+        ordenadas = sorted(filas.values(), key=lambda f: f["x0"])
+        for a, b in pairwise(ordenadas):
+            assert a["x1"] <= b["x0"] + 1e-6
         _, _, mx1, _ = lay.zona_mm("mapa_principal")
         mx0, _, _, _ = lay.zona_mm("mapa_principal")
-        assert situacion["x1"] == pytest.approx(mx1)
-        assert datos["x0"] == pytest.approx(mx0)
+        assert max(f["x1"] for f in filas.values()) == pytest.approx(mx1)
+        assert min(f["x0"] for f in filas.values()) == pytest.approx(mx0)
 
     def test_poster_sombra_es_unica(self):
         lay = Layout.cargar("poster", "A4")

@@ -31,6 +31,16 @@ _CATALOGO: dict[str, dict[str, str]] = {
     "Proyección": {"EN": "Projection", "ES": "Proyección"},
     "Centro": {"EN": "Center", "ES": "Centro"},
     "Fecha:": {"EN": "Date:", "ES": "Fecha:"},
+    "Código": {"EN": "Drawing no.", "ES": "Código"},
+    "Versión": {"EN": "Version", "ES": "Versión"},
+    "Autor": {"EN": "Author", "ES": "Autor"},
+    "NOTAS": {"EN": "NOTES", "ES": "NOTAS"},
+    "FUENTES": {"EN": "SOURCES", "ES": "FUENTES"},
+    "Fuente de datos:": {"EN": "Data source:", "ES": "Fuente de datos:"},
+    "PLANO CARTOGRÁFICO": {
+        "EN": "CARTOGRAPHIC PLAN",
+        "ES": "PLANO CARTOGRÁFICO",
+    },
     # Letras de los puntos cardinales
     "N": {"EN": "N", "ES": "N"},
     "S": {"EN": "S", "ES": "S"},
