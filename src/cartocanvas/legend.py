@@ -108,14 +108,13 @@ def planificar_leyenda(
         )
 
     ancho_util = max(1.0, ancho_panel - 2 * pad_x)
-    # A column needs room for the swatch, the gutter and a readable label.
-    # The label-length estimate raises the comfort width, capped so a very
-    # long label cannot force a single overly narrow column.
+    # A column must fit the swatch, gutter and the full widest label/range
+    # without relying on ellipsis truncation. When the panel is narrow this
+    # intentionally collapses to one column and compresses the row pitch
+    # instead of hiding parts of the legend text.
     min_col = max(
         18.0 * typ,
-        min(ancho_etiqueta * 0.55 + sw + gap,
-            max(18.0 * typ, ancho_util * 0.46)),
-        sw + gap + ancho_rango + 1.2 * typ,
+        sw + gap + max(ancho_etiqueta, ancho_rango) + 1.2 * typ,
     )
     max_feasible = max(1, int((ancho_util + gap) // (min_col + gap)))
     max_feasible = max(1, min(max_cols, max_feasible))

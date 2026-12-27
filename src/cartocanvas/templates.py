@@ -45,7 +45,7 @@ from .legend import (
     planificar_leyenda,
 )
 from .metrics import ancho_texto_mm, envolver_texto
-from .styles import Bloques
+from .styles import Bloques, descripcion_visible
 
 _ORIENT_ALIASES = {
     "horizontal": "apaisado",
@@ -409,14 +409,24 @@ def _sources_height(
 
 
 def _legend_label_width(filas: list[dict], typ: float) -> float:
+    """Widest text footprint a legend row needs without truncation."""
     max_w = 0.0
     for fila in filas or []:
-        texto = fila.get("etiqueta") or fila.get("rango") or ""
-        if texto:
-            max_w = max(
-                max_w,
-                ancho_texto_mm(str(texto), 6.0 * typ, FUENTE_CUERPO),
-            )
+        tipo = fila.get("tipo")
+        rango = str(fila.get("rango") or "")
+        etiqueta = str(fila.get("etiqueta") or "")
+        if tipo in ("clase", "gradiente"):
+            ancho = ancho_texto_mm(rango, 6.0 * typ, FUENTE_CUERPO)
+            desc = descripcion_visible(rango, etiqueta)
+            if desc:
+                ancho += 1.8 * typ + ancho_texto_mm(
+                    desc, 6.0 * typ, FUENTE_CUERPO
+                )
+        elif etiqueta:
+            ancho = ancho_texto_mm(etiqueta, 6.0 * typ, FUENTE_CUERPO)
+        else:
+            ancho = 0.0
+        max_w = max(max_w, ancho)
     return max_w
 
 
@@ -1025,7 +1035,7 @@ def _sidebar_specs(c: dict, contenido: dict, panel_w: float, typ: float,
     if c["situacion"]:
         specs.append({
             "id": "situacion", "nat": None,
-            "min": g(45.0) if landscape else g(40.0), "flex": True,
+            "min": g(38.5) if landscape else g(40.0), "flex": True,
         })
     if c["datos"]:
         nat_datos = _data_height(int(contenido.get("n_datos", 3)), typ)
@@ -1113,7 +1123,10 @@ def _allocate_sidebar(
         take = max(0.0, min(extra, plan.alto_usado - heights["leyenda"]))
         heights["leyenda"] += take
         extra -= take
-    for rid in ("datos", "notas"):
+    # Give notes and sources their natural (unclipped) height before
+    # expanding the metadata table; metadata rows compress their pitch more
+    # gracefully than wrapped prose or source attributions.
+    for rid in ("notas", "fuentes", "datos"):
         if rid in by_id and extra > 0:
             sp = by_id[rid]
             take = max(0.0, min(extra, sp["nat"] - heights[rid]))
@@ -2305,9 +2318,9 @@ def _build_iso_normalized_horizontal(
     # Columns: data/logo | legend/notes | north-scale/situation.
     col_specs: list[tuple[str, list[dict], float, float]] = []
     if datos_items:
-        col_specs.append(("datos", datos_items, 0.28, g(28.0)))
+        col_specs.append(("datos", datos_items, 0.34, g(38.0)))
     if contenido_items:
-        wcol_guess = panel_w * 0.40
+        wcol_guess = panel_w * 0.37
         for it in contenido_items:
             if it["id"] == "leyenda":
                 lnat = max(
@@ -2316,12 +2329,12 @@ def _build_iso_normalized_horizontal(
                 )
                 it["nat"] = lnat
                 it["max"] = min(g(70.0), lnat * 1.3 + g(4.0))
-        col_specs.append(("contenido", contenido_items, 0.40, g(36.0)))
+        col_specs.append(("contenido", contenido_items, 0.37, g(36.0)))
     if apoyo_items:
-        col_specs.append(("apoyo", apoyo_items, 0.32, g(30.0)))
+        col_specs.append(("apoyo", apoyo_items, 0.29, g(28.0)))
 
-    weights = {"datos": 0.28, "contenido": 0.40, "apoyo": 0.32}
-    mins = {"datos": g(28.0), "contenido": g(36.0), "apoyo": g(30.0)}
+    weights = {"datos": 0.34, "contenido": 0.37, "apoyo": 0.29}
+    mins = {"datos": g(38.0), "contenido": g(36.0), "apoyo": g(28.0)}
     widths = _allocate_widths(
         [n for n, _, _, _ in col_specs], weights, mins, panel_w, gap
     )
