@@ -2,9 +2,9 @@
 
 import math
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def _plano(nombre: str, clases: list[cc.Clase]) -> None:

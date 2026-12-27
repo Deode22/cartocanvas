@@ -70,6 +70,7 @@ from .layers import (
 )
 from .layout import (
     Layout,
+    _geometria_barra_escala,
     ajustar_texto,
     ancho_texto_mm,
     barra_escala,
@@ -584,8 +585,7 @@ class CartoMap:
 
         self._dibujar_cajetin(
             fig, layout, filas_cajetin, crs_obj, ext, escala, area,
-            filas, leyenda, capas_situacion, rasters, geometrias, estilo,
-            e2, imagenes_wms,
+            filas, leyenda, capas_situacion, estilo, e2, imagenes_wms,
         )
         return fig
 
@@ -652,22 +652,23 @@ class CartoMap:
     # ------------------------------------------------------------------
 
     def _dibujar_placa_mapa(self, fig, layout, estilo) -> None:
-        """Soft drop shadow and backing plate behind the main map."""
+        """Optional soft drop shadow and backing plate behind the main map."""
         mx0, my0, mx1, my1 = layout.zona_mm("mapa_principal")
         offset = layout.mm(1.0)
-        fig.patches.append(
-            Rectangle(
-                ((mx0 + offset) / layout.page_w,
-                 (my0 - offset) / layout.page_h),
-                (mx1 - mx0) / layout.page_w,
-                (my1 - my0) / layout.page_h,
-                transform=fig.transFigure,
-                facecolor=estilo.color_texto,
-                edgecolor="none",
-                alpha=0.11,
-                zorder=0.45,
+        if getattr(estilo, "sombra_placa", True):
+            fig.patches.append(
+                Rectangle(
+                    ((mx0 + offset) / layout.page_w,
+                     (my0 - offset) / layout.page_h),
+                    (mx1 - mx0) / layout.page_w,
+                    (my1 - my0) / layout.page_h,
+                    transform=fig.transFigure,
+                    facecolor=estilo.color_texto,
+                    edgecolor="none",
+                    alpha=0.11,
+                    zorder=0.45,
+                )
             )
-        )
         fig.patches.append(
             Rectangle(
                 (mx0 / layout.page_w, my0 / layout.page_h),
@@ -686,7 +687,6 @@ class CartoMap:
         return {
             "fondo": titulo_estilo.color_fondo or estilo.color_corporativo,
             "acento": titulo_estilo.color_acento or estilo.color_acento,
-            "sombra": titulo_estilo.sombra_color or estilo.color_texto,
             "texto": titulo_estilo.color_texto or estilo.color_corporativo,
             "subtitulo": (
                 titulo_estilo.color_subtitulo or estilo.color_muted
@@ -698,23 +698,9 @@ class CartoMap:
         self, fig, layout, x0, y0, x1, y1, estilo,
         titulo_estilo: EstiloTitulo, *, zorder: float = 1.0,
     ) -> dict[str, str]:
-        """Draw the shared poster-style title card: optional shadow,
-        translucent tinted background and a slim accent side bar."""
+        """Draw the shared poster-style title card: translucent tinted
+        background and a slim accent side bar."""
         colores = self._colores_titulo(estilo, titulo_estilo)
-        if titulo_estilo.sombra_opacidad > 0:
-            off = layout.mm(titulo_estilo.sombra_offset_mm)
-            fig.patches.append(
-                Rectangle(
-                    ((x0 + off) / layout.page_w, (y0 - off) / layout.page_h),
-                    (x1 - x0) / layout.page_w,
-                    (y1 - y0) / layout.page_h,
-                    transform=fig.transFigure,
-                    facecolor=colores["sombra"],
-                    edgecolor="none",
-                    alpha=float(titulo_estilo.sombra_opacidad),
-                    zorder=zorder - 0.15,
-                )
-            )
         rect_fig(
             fig, x0, y0, x1, y1, fc=colores["fondo"], ec="none", zorder=zorder
         )
@@ -777,34 +763,60 @@ class CartoMap:
             and not tiene_logo_en_cajetin
             and (y1 - y0) >= layout.mm(8.0)
         ):
-            mono = min(layout.mm(7.0), (y1 - y0) * 0.56)
-            my0 = y0 + ((y1 - y0) - mono) / 2
-            rr = min(layout.mm(1.1), mono * 0.2)
-            fig.patches.append(
-                FancyBboxPatch(
-                    ((x_text + rr) / layout.page_w,
-                     (my0 + rr) / layout.page_h),
-                    (mono - 2 * rr) / layout.page_w,
-                    (mono - 2 * rr) / layout.page_h,
-                    boxstyle=f"round,pad={rr / layout.page_w}",
-                    transform=fig.transFigure,
-                    facecolor=to_rgba(colores["texto"], 0.16),
-                    edgecolor="none", zorder=1.15,
+            logo_arr = self._logo_array() if self.logo else None
+            if logo_arr is not None:
+                alto_px, ancho_px = logo_arr.shape[:2]
+                box_h = min(layout.mm(8.0), (y1 - y0) * 0.62)
+                max_w = min(layout.mm(22.0), ancho * 0.22)
+                escala = min(max_w / ancho_px, box_h / alto_px)
+                img_w = max(1.0, ancho_px * escala)
+                img_h = max(1.0, alto_px * escala)
+                my0 = y0 + ((y1 - y0) - img_h) / 2
+                ax_logo = fig.add_axes(
+                    [
+                        x_text / layout.page_w,
+                        my0 / layout.page_h,
+                        img_w / layout.page_w,
+                        img_h / layout.page_h,
+                    ],
+                    zorder=1.3,
                 )
-            )
-            initials = "".join(
-                p[0] for p in (self.empresa or "CC").replace(".", " ").split()
-                if p and p[0].isalnum()
-            )[:2].upper() or "CC"
-            fig.text(
-                (x_text + mono / 2) / layout.page_w,
-                (my0 + mono / 2) / layout.page_h,
-                initials, ha="center", va="center",
-                fontsize=layout.pt(6.2), fontweight="bold",
-                color=colores["texto"],
-                family=estilo.fuente_titulos, zorder=1.3,
-            )
-            x_text += mono + layout.mm(1.8)
+                ax_logo.imshow(
+                    logo_arr, aspect="auto", interpolation="lanczos",
+                    zorder=3,
+                )
+                ax_logo.axis("off")
+                ax_logo.patch.set_alpha(0.0)
+                x_text += img_w + layout.mm(2.2)
+            else:
+                mono = min(layout.mm(7.0), (y1 - y0) * 0.56)
+                my0 = y0 + ((y1 - y0) - mono) / 2
+                rr = min(layout.mm(1.1), mono * 0.2)
+                fig.patches.append(
+                    FancyBboxPatch(
+                        ((x_text + rr) / layout.page_w,
+                         (my0 + rr) / layout.page_h),
+                        (mono - 2 * rr) / layout.page_w,
+                        (mono - 2 * rr) / layout.page_h,
+                        boxstyle=f"round,pad={rr / layout.page_w}",
+                        transform=fig.transFigure,
+                        facecolor=to_rgba(colores["texto"], 0.16),
+                        edgecolor="none", zorder=1.15,
+                    )
+                )
+                initials = "".join(
+                    p[0] for p in (self.empresa or "CC").replace(".", " ").split()
+                    if p and p[0].isalnum()
+                )[:2].upper() or "CC"
+                fig.text(
+                    (x_text + mono / 2) / layout.page_w,
+                    (my0 + mono / 2) / layout.page_h,
+                    initials, ha="center", va="center",
+                    fontsize=layout.pt(6.2), fontweight="bold",
+                    color=colores["texto"],
+                    family=estilo.fuente_titulos, zorder=1.3,
+                )
+                x_text += mono + layout.mm(1.8)
         ancho_izq = max(1.0, ancho * 0.60 - pad_x)
         ancho_der = max(1.0, ancho * 0.30)
         # Vertical divider between the title block and the metadata block.
@@ -1164,7 +1176,7 @@ class CartoMap:
 
     def _dibujar_cajetin(self, fig, layout, filas_cajetin, crs_obj, ext,
                          escala, area, filas, leyenda, capas_situacion,
-                         rasters, geometrias, estilo, e2, imagenes_wms) -> None:
+                         estilo, e2, imagenes_wms) -> None:
         if not filas_cajetin:
             return
         bl = self._bloques()
@@ -1191,11 +1203,11 @@ class CartoMap:
             self._dibujar_leyenda(fig, layout, filas_cajetin["leyenda"],
                                   leyenda, filas, estilo)
 
-        # 4) Situacion (mismas capas de datos que el eje principal)
+        # 4) Situacion (solo basemap, marco de estudio y marcador)
         if "situacion" in filas_cajetin and bl.situacion:
             self._dibujar_situacion(fig, layout, filas_cajetin["situacion"],
-                                    crs_obj, ext, capas_situacion, rasters,
-                                    geometrias, estilo, e2, imagenes_wms)
+                                    crs_obj, ext, capas_situacion, estilo,
+                                    e2, imagenes_wms)
 
         # 5) Fuentes
         if "fuentes" in filas_cajetin and bl.fuentes:
@@ -1219,15 +1231,11 @@ class CartoMap:
             bl.norte and bl.escala and ancho < layout.mm(46.0)
             and alto >= layout.mm(15.0)
         )
+        normalizado_horizontal = (
+            layout.plantilla == "normalized"
+            and layout.orientacion == "apaisado"
+        )
         if bl.norte:
-            if bl.escala and not apilado:
-                x_flecha = pad + 3.0 * factor
-                x_barra = pad + 11.0 * factor
-                ancho_barra = max(10.0, ancho - x_barra - pad)
-            else:
-                x_flecha = max(pad + 3.0 * factor, ancho * 0.5)
-                x_barra = pad
-                ancho_barra = max(10.0, ancho - 2 * pad)
             if apilado:
                 # Narrow column: arrow centered above a full-width scale bar.
                 s_flecha = min(
@@ -1243,8 +1251,8 @@ class CartoMap:
                 y_flecha = margen_extra + 8.6 * factor
                 y_barra = margen_extra + 2.9 * factor
             else:
-                # Scale the arrow slightly down on compact panels so the N
-                # label never pokes outside the card.
+                # Scale the arrow slightly down on compact panels so it
+                # never pokes outside the card.
                 s_flecha = min(
                     1.0, max(0.55, (alto - layout.mm(0.8)) / (9.2 * factor))
                 )
@@ -1255,11 +1263,40 @@ class CartoMap:
                 y_barra = max(
                     2.9 * factor, (alto - bloque) / 2 + 2.9 * factor
                 )
+            ancho_flecha = 6.0 * factor * s_flecha
+            if bl.escala and not apilado:
+                if normalizado_horizontal:
+                    gap = 5.0 * factor
+                    ancho_barra = max(
+                        10.0, ancho - 2 * pad - ancho_flecha - gap
+                    )
+                    _, seg_mm, _ = _geometria_barra_escala(
+                        escala, ancho_barra, factor, self.lang
+                    )
+                    ancho_real = 4.0 * seg_mm
+                    grupo = ancho_flecha + gap + ancho_real
+                    izquierda = max(pad, (ancho - grupo) / 2.0)
+                    x_flecha = izquierda + ancho_flecha / 2.0
+                    x_barra = izquierda + ancho_flecha + gap
+                else:
+                    x_flecha = pad + 3.0 * factor
+                    x_barra = pad + 11.0 * factor
+                    ancho_barra = max(10.0, ancho - x_barra - pad)
+            else:
+                x_flecha = max(pad + 3.0 * factor, ancho * 0.5)
+                ancho_barra = max(10.0, ancho - 2 * pad)
+                if normalizado_horizontal and bl.escala and apilado:
+                    _, seg_mm, _ = _geometria_barra_escala(
+                        escala, ancho_barra, factor, self.lang
+                    )
+                    ancho_real = 4.0 * seg_mm
+                    x_barra = max(pad, (ancho - ancho_real) / 2.0)
+                else:
+                    x_barra = pad
             flecha_norte(
                 ax, x_flecha, y_flecha, s=1.0, factor=factor * s_flecha,
                 color=estilo.color_corporativo,
                 acento=estilo.color_acento,
-                texto=estilo.color_texto,
             )
         else:
             x_barra = pad
@@ -1267,6 +1304,12 @@ class CartoMap:
             y_barra = max(
                 2.9 * factor, (alto - 7.1 * factor) / 2 + 2.9 * factor
             )
+            if normalizado_horizontal and bl.escala:
+                _, seg_mm, _ = _geometria_barra_escala(
+                    escala, ancho_barra, factor, self.lang
+                )
+                ancho_real = 4.0 * seg_mm
+                x_barra = max(pad, (ancho - ancho_real) / 2.0)
         if bl.escala:
             etiqueta_escala = (
                 f"{traducir('Escala', self.lang)} "
@@ -1320,10 +1363,10 @@ class CartoMap:
         paso_base = float(extra_cfg.get("largo_fila", layout.mm(4.1)))
         min_pitch = layout.mm(2.7)
         # First/last row centres inside the body area below the panel header.
-        y_primera = h - cab - layout.mm(1.55)
-        y_minima = layout.mm(1.45)
+        y_primera = h - cab - layout.mm(2.35)
+        y_minima = layout.mm(2.35)
         disponible = max(0.0, y_primera - y_minima)
-        capacidad = max(1, int(disponible / min_pitch) + 1)
+        capacidad = max(1, int(disponible / min_pitch + 1e-9) + 1)
         if capacidad >= n:
             if n > 1:
                 paso = min(disponible / (n - 1), paso_base * 1.45)
@@ -1617,7 +1660,7 @@ class CartoMap:
                                lw=lw, zorder=3))
 
     def _dibujar_situacion(self, fig, layout, zona, crs_obj, ext,
-                           capas_situacion, rasters, geometrias, estilo,
+                           capas_situacion, estilo,
                            e2=None, imagenes_wms=None) -> None:
         zona_tit = dict(zona)
         if zona_tit.get("titulo"):
@@ -1678,26 +1721,10 @@ class CartoMap:
                     logger.warning("WMS del localizador no disponible (%s)",
                                    exc)
 
-        # Data geometries: outline / low-alpha fill only.
-        factor = layout.factor_tipografico
-        for gd in geometrias:
-            e = gd.entrada
-            try:
-                gd.gdf.plot(
-                    ax=ax,
-                    facecolor=to_rgba(e.relleno, 0.12),
-                    edgecolor=e.borde,
-                    linewidth=max(0.35, e.borde_grosor * 0.6 * factor),
-                    alpha=0.9,
-                    zorder=5,
-                )
-            except Exception as exc:
-                logger.warning("Geometria del localizador no disponible (%s)",
-                               exc)
-
         # Study-area rectangle: thin, high-contrast, no fill. At 1:8M a small
         # study area can be sub-pixel, so enforce a 1.8 mm minimum legibility
         # size around its true centre without pretending it is the exact size.
+        factor = layout.factor_tipografico
         ancho_px_mm = max(1e-6, ix1 - ix0)
         alto_px_mm = max(1e-6, iy1 - iy0)
         rect_w = max(x1 - x0, 1.8 * factor * (e2[2] - e2[0]) / ancho_px_mm)
@@ -1793,6 +1820,30 @@ class CartoMap:
                 clip_on=True,
             )
 
+    def _logo_array(self) -> np.ndarray | None:
+        """Load an RGBA logo and trim its transparent padding."""
+        if not self.logo:
+            return None
+        ruta = str(self.logo)
+        if not os.path.exists(ruta):
+            logger.warning("Logo no encontrado: %s", ruta)
+            return None
+        try:
+            from PIL import Image
+
+            with Image.open(ruta) as im:
+                arr = np.asarray(im.convert("RGBA"))
+            visible = arr[:, :, 3] > 8
+            if visible.any():
+                ys, xs = np.where(visible)
+                arr = arr[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+            if arr.shape[0] <= 0 or arr.shape[1] <= 0:
+                return None
+            return arr
+        except Exception as exc:
+            logger.warning("Logo no disponible (%s)", exc)
+            return None
+
     def _dibujar_logo(self, fig, layout, zona, estilo) -> None:
         ax = nueva_caja(fig, layout, zona, estilo=estilo)
         bl = self._bloques()
@@ -1804,30 +1855,21 @@ class CartoMap:
         x0 = pad
         dibujado_img = False
         if self.logo:
-            ruta = str(self.logo)
-            if os.path.exists(ruta):
-                try:
-                    from PIL import Image
-
-                    with Image.open(ruta) as im:
-                        arr = np.asarray(im.convert("RGBA"))
-                    alto_px, ancho_px = arr.shape[:2]
-                    if alto_px > 0 and ancho_px > 0:
-                        max_w = min(w * 0.35, layout.mm(22.0))
-                        escala = min(max_w / ancho_px, box_h / alto_px)
-                        img_w = max(1.0, ancho_px * escala)
-                        img_h = max(1.0, alto_px * escala)
-                        iy0 = (h - img_h) / 2
-                        ax.imshow(
-                            arr, extent=(x0, x0 + img_w, iy0, iy0 + img_h),
-                            aspect="auto", zorder=3, interpolation="lanczos",
-                        )
-                        x0 += img_w + layout.mm(2.4)
-                        dibujado_img = True
-                except Exception as exc:
-                    logger.warning("Logo no disponible (%s)", exc)
-            else:
-                logger.warning("Logo no encontrado: %s", ruta)
+            arr = self._logo_array()
+            if arr is not None:
+                alto_px, ancho_px = arr.shape[:2]
+                if alto_px > 0 and ancho_px > 0:
+                    max_w = min(w * 0.35, layout.mm(22.0))
+                    escala = min(max_w / ancho_px, box_h / alto_px)
+                    img_w = max(1.0, ancho_px * escala)
+                    img_h = max(1.0, alto_px * escala)
+                    iy0 = (h - img_h) / 2
+                    ax.imshow(
+                        arr, extent=(x0, x0 + img_w, iy0, iy0 + img_h),
+                        aspect="auto", zorder=3, interpolation="lanczos",
+                    )
+                    x0 += img_w + layout.mm(2.4)
+                    dibujado_img = True
         if not dibujado_img:
             initials = "".join(
                 p[0] for p in (self.empresa or "CC").replace(".", " ").split()

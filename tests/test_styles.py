@@ -89,7 +89,8 @@ class TestEstiloTitulo:
         assert t.color_meta is None
         assert t.color_acento is None
         assert t.mostrar_acento is True
-        assert t.sombra_opacidad == 0.0
+        assert not hasattr(t, "sombra_opacidad")
+        assert not hasattr(t, "sombra_offset_mm")
 
     def test_configurable_y_frozen(self):
         from cartocanvas.styles import EstiloTitulo
@@ -100,9 +101,6 @@ class TestEstiloTitulo:
             color_texto="#FFEEDD",
             color_subtitulo="#AABBCC",
             color_meta="#DDEEFF",
-            sombra_opacidad=0.35,
-            sombra_color="#000000",
-            sombra_offset_mm=2.0,
         )
         assert t.opacidad_fondo == 0.7
         with pytest.raises(AttributeError):
@@ -112,8 +110,6 @@ class TestEstiloTitulo:
         "kwargs", [
             {"opacidad_fondo": 1.2},
             {"opacidad_fondo": -0.1},
-            {"sombra_opacidad": 2.0},
-            {"sombra_offset_mm": -1.0},
         ],
     )
     def test_valida_rangos(self, kwargs):

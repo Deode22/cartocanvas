@@ -5,14 +5,15 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cartocanvas"
 dynamic = ["version"]
-description = "Generador de planos cartograficos profesionales (A4/A3) en Python, sin ArcPy ni QGIS."
+description = "Generate professional cartographic map sheets (A4/A3 PDF + PNG) in pure Python, without ArcPy or QGIS."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "CartoCanvas" }]
 keywords = [
-    "gis", "cartografia", "mapas", "planos", "matplotlib", "rasterio",
+    "gis", "cartography", "maps", "map-layout", "cartografia", "mapas",
+    "planos", "matplotlib", "rasterio",
 ]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -23,6 +24,7 @@ classifiers = [
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
     "Topic :: Scientific/Engineering :: GIS",
 ]
 dependencies = [
@@ -49,11 +51,6 @@ dev = [
     "twine>=5.0",
 ]
 
-[project.urls]
-Homepage = "https://github.com/tu-usuario/cartocanvas"
-Repository = "https://github.com/tu-usuario/cartocanvas"
-Issues = "https://github.com/tu-usuario/cartocanvas/issues"
-
 [tool.setuptools.packages.find]
 where = ["src"]
 
@@ -66,9 +63,6 @@ cartocanvas = ["assets/layouts/*.json", "py.typed"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
-markers = [
-    "integration: tests that need network access (basemaps, WMS, MVT)",
-]
 
 [tool.coverage.run]
 source = ["cartocanvas"]
@@ -83,7 +77,7 @@ exclude_also = [
 [tool.ruff]
 line-length = 100
 target-version = "py310"
-src = ["src", "tests"]
+src = ["src", "tests", "examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM", "PIE", "RUF", "C4", "DTZ"]

@@ -1,8 +1,8 @@
 """Test: rampas de color y estiramiento de vmin/vmax."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def _plano(nombre: str, colormap: str, vmax: int) -> None:

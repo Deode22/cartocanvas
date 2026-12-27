@@ -39,13 +39,12 @@ class EstiloTitulo:
     The default values reproduce the editorial poster title: a translucent
     tinted fill (the corporate colour at 10 % opacity), coloured corporate
     navy title, muted subtitle/metadata and a slim terracotta accent bar.
-    ``color_fondo``, ``color_texto``, ``color_subtitulo``, ``color_meta``,
-    ``color_acento`` and ``sombra_color`` set to ``None`` inherit the
-    corresponding ``Estilo`` token, so changing the corporate palette also
-    recolours the titles by default.
+    ``color_fondo``, ``color_texto``, ``color_subtitulo``, ``color_meta`` and
+    ``color_acento`` set to ``None`` inherit the corresponding ``Estilo``
+    token, so changing the corporate palette also recolours the titles by
+    default.
 
-    ``opacidad_fondo`` controls the translucency of the shaded title card and
-    ``sombra_opacidad`` adds an optional offset drop shadow behind it.
+    ``opacidad_fondo`` controls the translucency of the shaded title card.
     """
 
     color_fondo: str | None = None
@@ -55,17 +54,10 @@ class EstiloTitulo:
     color_meta: str | None = None
     color_acento: str | None = None
     mostrar_acento: bool = True
-    sombra_opacidad: float = 0.0
-    sombra_color: str | None = None
-    sombra_offset_mm: float = 1.2
 
     def __post_init__(self) -> None:
         if not 0.0 <= float(self.opacidad_fondo) <= 1.0:
             raise ValueError("opacidad_fondo debe estar entre 0 y 1")
-        if not 0.0 <= float(self.sombra_opacidad) <= 1.0:
-            raise ValueError("sombra_opacidad debe estar entre 0 y 1")
-        if float(self.sombra_offset_mm) < 0:
-            raise ValueError("sombra_offset_mm no puede ser negativo")
 
 
 @dataclass(frozen=True)
@@ -89,6 +81,8 @@ class Estilo:
     color_acento: str = COLOR_ACENTO
     # Unified title-card style (poster look by default for every template).
     estilo_titulo: EstiloTitulo = field(default_factory=EstiloTitulo)
+    # Soft shadow plate behind the main map (disable for flat/monochrome styles).
+    sombra_placa: bool = True
 
 
 # ---------------------------------------------------------------------------

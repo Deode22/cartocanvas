@@ -675,13 +675,12 @@ def flecha_norte(
     factor: float = 1.0,
     color: str = "#1f3864",
     acento: str = "#C8553D",  # kept for API compatibility; no pivot dot
-    texto: str = "#1a1a1a",
 ):
-    """Draw a clean two-tone north arrow; ``factor`` scales type and stroke.
+    """Draw a clean two-tone north arrow; ``factor`` scales the symbol.
 
     The arrow has just the two symmetric halves (white outline / solid navy)
-    and the ``N`` label. The former accent pivot diamond was removed so the
-    symbol stays neutral and legible at small sizes.
+    with no label or accent pivot, keeping the symbol neutral and legible at
+    small sizes.
     """
     del acento
     esc = s * factor
@@ -700,10 +699,58 @@ def flecha_norte(
             closed=True, fc=color, ec=color, lw=lw, zorder=4,
         )
     )
-    ax.text(
-        x, y + 8.0 * esc - 0.3 * factor, "N", ha="center", va="center",
-        fontsize=6.6 * factor, fontweight="bold", color=texto, zorder=6,
-    )
+
+
+def _geometria_barra_escala(
+    escala: int,
+    ancho_max_mm: float,
+    factor: float,
+    lang: str,
+) -> tuple[float, float, str]:
+    """Return ``(segmento_m, segmento_mm, modo_etiquetas)`` for a scale bar."""
+    objetivo = TRAMO_OBJETIVO_SEG_MM * factor / 1000 * escala
+    # Candidatos que cubren el objetivo, caben en el ancho maximo y admiten
+    # alguna disposicion de etiquetas sin solapes. Si ninguno cubre el
+    # objetivo, se elige el mayor tramo redondo que quepa y sea legible.
+    candidatos = [c for c in _TRAMOS_REDONDOS if c >= objetivo]
+    if not candidatos:
+        candidatos = list(_TRAMOS_REDONDOS)
+    seg: float | None = None
+    seg_mm = 0.0
+    modo = "ends"
+    for c in candidatos:
+        posible = c / escala * 1000
+        if 4 * posible > ancho_max_mm + 1e-9:
+            continue
+        modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+        if modo_c is not None:
+            seg, seg_mm, modo = float(c), posible, modo_c
+            break
+    if seg is None:
+        # No candidate at or above the target fits: fall back to the largest
+        # round segment whose four divisions fit and whose labels are legible.
+        for c in reversed(_TRAMOS_REDONDOS):
+            posible = c / escala * 1000
+            if 4 * posible > ancho_max_mm + 1e-9:
+                continue
+            modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+            if modo_c is not None:
+                seg, seg_mm, modo = float(c), posible, modo_c
+                break
+    if seg is None:
+        # Last resort for extremely narrow panels: keep the narrowest round
+        # bar that fits the width; endpoint labels are clipped by the axes.
+        fitting = [
+            (c, c / escala * 1000) for c in _TRAMOS_REDONDOS
+            if 4 * (c / escala * 1000) <= ancho_max_mm + 1e-9
+        ]
+        if fitting:
+            seg, seg_mm = float(fitting[-1][0]), fitting[-1][1]
+        else:
+            seg = float(min(_TRAMOS_REDONDOS))
+            seg_mm = seg / escala * 1000
+        modo = "ends"
+    return seg, seg_mm, modo
 
 
 def barra_escala(
@@ -733,48 +780,9 @@ def barra_escala(
     it is drawn right-aligned above the bar, keeping the representative
     fraction visually paired with the graphic scale bar.
     """
-    objetivo = TRAMO_OBJETIVO_SEG_MM * factor / 1000 * escala
-    # Candidatos que cubren el objetivo, caben en el ancho maximo y admiten
-    # alguna disposicion de etiquetas sin solapes. Si ninguno cubre el
-    # objetivo, se elige el mayor tramo redondo que quepa y sea legible.
-    candidatos = [c for c in _TRAMOS_REDONDOS if c >= objetivo]
-    if not candidatos:
-        candidatos = list(_TRAMOS_REDONDOS)
-    seg: float | None = None
-    seg_mm = 0.0
-    modo = "ends"
-    for c in candidatos:
-        posible = c / escala * 1000
-        if 4 * posible > ancho_max_mm + 1e-9:
-            continue
-        modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
-        if modo_c is not None:
-            seg, seg_mm, modo = c, posible, modo_c
-            break
-    if seg is None:
-        # No candidate at or above the target fits: fall back to the largest
-        # round segment whose four divisions fit and whose labels are legible.
-        for c in reversed(_TRAMOS_REDONDOS):
-            posible = c / escala * 1000
-            if 4 * posible > ancho_max_mm + 1e-9:
-                continue
-            modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
-            if modo_c is not None:
-                seg, seg_mm, modo = c, posible, modo_c
-                break
-    if seg is None:
-        # Last resort for extremely narrow panels: keep the narrowest round
-        # bar that fits the width; endpoint labels are clipped by the axes.
-        fitting = [
-            (c, c / escala * 1000) for c in _TRAMOS_REDONDOS
-            if 4 * (c / escala * 1000) <= ancho_max_mm + 1e-9
-        ]
-        if fitting:
-            seg, seg_mm = fitting[-1]
-        else:
-            seg = min(_TRAMOS_REDONDOS)
-            seg_mm = seg / escala * 1000
-        modo = "ends"
+    seg, seg_mm, modo = _geometria_barra_escala(
+        escala, ancho_max_mm, factor, lang
+    )
     x0 = x if izquierda else x - 2 * seg_mm
 
     alto = 1.6 * factor

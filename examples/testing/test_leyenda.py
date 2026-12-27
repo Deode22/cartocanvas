@@ -1,8 +1,8 @@
 """Test: leyenda con todos los tipos de fila (rampa, color, texto)."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base, poligono_zona
+
+import cartocanvas as cc
 
 
 def main() -> None:

@@ -10,8 +10,7 @@ The visual system follows a modern cartographic/editorial language: a single
 poster-style title card for every template (a translucent tinted fill with
 coloured corporate-navy title, muted subtitle and a slim terracotta accent
 bar), soft map plates, measured typography, zebra metadata tables, legend
-column dividers and configurable title shading, opacity, text colours and drop
-shadow.
+column dividers and configurable title shading, opacity and text colours.
 
 ## Features
 
@@ -42,8 +41,8 @@ shadow.
   corporate colour at 10 % opacity), coloured corporate-navy title, muted
   subtitle/metadata and a slim terracotta accent bar. With
   `cc.EstiloTitulo(...)` (or `cc.Estilo(estilo_titulo=...)`) you can set the
-  background colour and its opacity, title/subtitle/metadata/accent colours
-  and an optional drop shadow (colour, opacity and offset).
+  background colour and its opacity, and the title/subtitle/metadata/accent
+  colours.
 - **Switchable blocks** with automatic space redistribution: title, subtitle,
   organisation, legend, locator map, scale bar, north arrow, metadata table,
   notes, logo and sources.
@@ -136,8 +135,7 @@ plano = cc.CartoMap(
 All templates use the editorial poster title card by default: a translucent
 tinted background (corporate colour at 10 % opacity), coloured title and
 subtitle, muted metadata and a terracotta accent bar. Customise its background
-shading, opacity, text colours and optional shadow once on the map or on the
-reusable `Estilo`:
+shading, opacity and text colours once on the map or on the reusable `Estilo`:
 
 ```python
 plano = cc.CartoMap(
@@ -153,9 +151,6 @@ plano = cc.CartoMap(
         color_meta="#555555",            # None inherits Estilo.color_muted
         color_acento="#C8553D",          # None inherits Estilo.color_acento
         mostrar_acento=True,
-        sombra_opacidad=0.18,            # 0 hides the drop shadow
-        sombra_color="#000000",          # None inherits Estilo.color_texto
-        sombra_offset_mm=1.5,
     ),
     ...
 )
@@ -163,7 +158,7 @@ plano = cc.CartoMap(
 # Equivalent reusable form:
 estilo = cc.Estilo(
     color_corporativo="#1f3864",
-    estilo_titulo=cc.EstiloTitulo(opacidad_fondo=0.14, sombra_opacidad=0.15),
+    estilo_titulo=cc.EstiloTitulo(opacidad_fondo=0.14),
 )
 ```
 
@@ -248,8 +243,8 @@ plano = cc.CartoMap(
     crs="auto",                    # or "EPSG:25830", "EPSG:4326", ...
     escala_situacion=250_000,      # locator map scale (default 8_000_000)
     marcador_centro=True,          # False hides the locator centre marker
-    capas_principales=None,        # None = defaults (Esri + IGN WMS)
-    capas_situacion=None,          # None = defaults (Esri relief/MVT + IGN)
+    capas_principales=None,        # None = defaults (PNOA Máxima Actualidad, IGN WMS)
+    capas_situacion=None,          # None = defaults (Esri Community Map / ArcGIS)
     cache_dir=".cache",            # tile/WMS cache directory
     margen_encuadernacion=0.0,     # optional ISO 5457 binding margin in mm
 )
@@ -259,9 +254,10 @@ Geometries do not require a specific IO engine: geopandas reads them with
 whatever engine (fiona/pyogrio) you have installed. If you only use rasters,
 geopandas is never imported.
 
-## Visual review galleries
+## Examples and visual review galleries
 
-The repository includes two gallery generators:
+Runnable examples and their sample data live under [`examples/`](examples/README.md),
+organized into `basic/`, `gallery/`, `testing/` and `data/`.
 
 1. **Hermetic template gallery** — renders all current families
    (`normalized`, `poster`, `default`, `vertical_normalized`,
@@ -269,10 +265,10 @@ The repository includes two gallery generators:
    `estandar` and `extremo` scenarios, in both PDF and PNG:
 
    ```bash
-   uv run python examples/generate_gallery.py
+   uv run python examples/gallery/generate_gallery.py
    ```
 
-   Output: [`output/review/`](output/review/) with names such as
+   Output: `output/review/` (git-ignored) with names such as
    `vertical_poster_A4_vertical_estandar.pdf` and `.png`.
 
 2. **Real-data Spain gallery** — renders real municipal boundaries of the Vega
@@ -281,11 +277,40 @@ The repository includes two gallery generators:
    layers:
 
    ```bash
-   uv run python examples/generate_spain_gallery.py
+   uv run python examples/gallery/generate_spain_gallery.py
    ```
 
-   Output: [`output/review/espana/`](output/review/espana/) with samples such
-   as `espana_vertical_commercial_A3_vertical_estandar.pdf` and `.png`.
+   Output: `output/review/espana/` (git-ignored) with samples such as
+   `espana_vertical_commercial_A3_vertical_estandar.pdf` and `.png`.
+
+3. **Branded A4 showcase gallery** — renders four PNG maps (300 DPI) for
+   Estudio (`normalized` horizontal/vertical with the RUSLE raster) and
+   Company Inc. (`poster` horizontal/vertical with Vega de Granada
+   due-diligence localization):
+
+   ```bash
+   uv run python examples/gallery/generate_brand_gallery.py
+   ```
+
+   Output: `output/review/brand/` (git-ignored).
+
+4. **Esparraguera MUP Nº 132 suite** — renders seven studies (location,
+   August 2026 Sentinel-2 NDVI and NDMI, D8 flow accumulation, TRI,
+   preferential accumulation zones and 2017 vegetation height) in Spanish with
+   the Estudio identity, each in normalized/poster horizontal/vertical A4:
+
+   ```bash
+   uv run python examples/gallery/generate_esparraguera_gallery.py
+   ```
+
+   Output: `output_esparraguera/` (git-ignored), with PDF and PNG maps.
+
+The visual test suite in `examples/testing/` covers individual features and
+writes its outputs to `examples/output/`. Run it with:
+
+```bash
+uv run python examples/testing/run_all.py
+```
 
 The stress scenarios cover long titles, 37-class legends, 20 metadata rows and
 long notes/sources. Real-data samples confirm the aspect ratio, graticule,
@@ -294,26 +319,31 @@ municipal geometries.
 
 ## Documentation
 
+- [`docs/wiki/index.md`](docs/wiki/index.md) — complete English wiki and user
+  guide, ready for MkDocs or Docusaurus: installation, quick start, templates,
+  blocks, styles, data layers, legends, base maps, CRS/extent, exports,
+  localisation, examples, standards, API reference and development guide.
 - [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: inicio
   rápido sin red, plantillas, bloques, leyenda dinámica, estilos, exportación,
   errores frecuentes y verificación de galerías.
 - [`docs/design_standards.md`](docs/design_standards.md) — reglas
   cartográficas y editoriales aplicadas (ISO 216, ISO 5457, ISO 7200,
   ISO 19115, IGN/OGC) y arquitectura de plantillas.
-- [`docs/audit_summary.md`](docs/audit_summary.md) — resumen de la auditoría,
-  hallazgos corregidos, mejoras implementadas y resultados de las pruebas.
+- [`examples/README.md`](examples/README.md) — index of runnable examples,
+  galleries, sample data and the visual test suite.
 
 ## Development
 
 ```bash
 uv sync --extra dev
-uv run ruff check src/ tests/
+uv run ruff check src/ tests/ examples/
 uv run mypy src/cartocanvas
 uv run pytest -q
 ```
 
-Network/matplotlib-heavy paths are covered by the `integration` workflow
-(marked `@pytest.mark.integration`). See `CONTRIBUTING.md` for details.
+The default `pytest` suite in `tests/` is hermetic. Network/basemap visual
+checks live in `examples/testing/` and run in the `integration` workflow. See
+`CONTRIBUTING.md` for details.
 
 ## License
 

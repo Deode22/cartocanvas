@@ -2,20 +2,20 @@
 
 ## Supported Versions
 
-Only the latest released `0.1.x` line receives security fixes.
+Only the latest released `0.2.x` line receives security fixes.
 
 | Version | Supported |
 | ------- | --------- |
-| 0.1.x   | ✅        |
-| < 0.1   | ❌        |
+| 0.2.x   | ✅        |
+| < 0.2   | ❌        |
 
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability, **do not open a public issue.**
 
-Instead, report it privately to the maintainers via GitHub's
-[private vulnerability reporting](https://github.com/tu-usuario/cartocanvas/security/advisories/new)
-or by email to the security contact listed in the repository metadata.
+Instead, report it privately to the maintainers via the GitHub repository's
+private vulnerability reporting form or by email to the security contact
+listed in the repository metadata.
 
 You will receive an acknowledgement within a few business days, and we will
 coordinate a fix and disclosure timeline with you.

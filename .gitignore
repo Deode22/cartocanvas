@@ -26,6 +26,7 @@ coverage.xml
 examples/.cache/
 examples/output/
 output/
+output_esparraguera/
 *.pkl
 
 # OS / editor

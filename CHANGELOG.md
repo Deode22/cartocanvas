@@ -5,7 +5,7 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-25
 
 ### Added
 - Three purpose-built portrait templates with the cartouche always at the
@@ -20,10 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frozen `EstiloTitulo` dataclass (or `Estilo.estilo_titulo`): background
   colour and opacity, title/subtitle/metadata/accent colours and an optional
   drop shadow (colour, opacity and offset).
-- Real-data Spain validation gallery (`examples/generate_spain_gallery.py`)
-  using real Vega de Granada municipal geometries over Esri/IGN basemaps and
-  Esri Community Map vector locator tiles, output in
-  `output/review/espana/`.
+- Real-data Spain validation gallery
+  (`examples/gallery/generate_spain_gallery.py`) using real Vega de Granada
+  municipal geometries over PNOA Máxima Actualidad and Esri Community Map
+  vector locator tiles, output in `output/review/espana/`.
 - Deterministic responsive layout engine with three landscape family
   templates (`normalized`, `poster`, `default`) for A4/A3, plus the three
   portrait families above. Default orientation is landscape for landscape
@@ -39,7 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   block, source strip, drawing code, version and author metadata.
 - Hermetic full render matrix (3 templates × A4/A3 × landscape/portrait ×
   3 stress scenarios × PDF/PNG) and gallery generator
-  (`examples/generate_gallery.py` → `output/review/`).
+  (`examples/gallery/generate_gallery.py` → `output/review/`).
 - `docs/design_standards.md` reviewing ISO 216, ISO 5457, ISO 7200,
   ISO 19115, IGN/OGC and editorial design rules.
 - Cached real-font text metrics (`metrics.py`) and text wrapping helpers.
@@ -66,10 +66,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added the Spanish task-oriented usage guide `docs/guia_uso.md` (quick start
   without network, templates, blocks, dynamic legend, styles, exports, error
   reference and gallery verification) and linked it from the README.
+- Reorganized `examples/` into `basic/`, `gallery/`, `testing/` and `data/`,
+  with a single `examples/README.md` index. Test/visual scenarios now live
+  together in `examples/testing/` with `run_all.py`; sample datasets are in
+  `examples/data/`.
+- PyPI release preparation: cleaned package metadata, fixed the publish
+  workflow to sync dev build dependencies, and pointed the integration
+  workflow at the visual test suite.
+- Branded A4 showcase gallery (`examples/gallery/generate_brand_gallery.py`)
+  producing four 300 DPI PNG maps: Estudio (ISO-style normalized, sunset
+  orange, RUSLE soil-loss raster) and Company Inc. (poster style, soft green,
+  Vega de Granada due-diligence localization).
+- Logo rendering now trims transparent padding and draws the actual logo image
+  in editorial title bands instead of only the monogram placeholder.
+- Default main basemap switched to PNOA Máxima Actualidad (IGN WMS,
+  `OI.OrthoimageCoverage`); the situation map uses ArcGIS Esri Community Map
+  and a 1:8,000,000 provincial context scale in the branded showcase gallery.
+- Added the Esparraguera MUP Nº 132 gallery
+  (`examples/gallery/generate_esparraguera_gallery.py`): location, August
+  2026 cloud-free Sentinel-2 NDVI/NDMI, D8 flow accumulation, TRI,
+  preferential accumulation zones and 2017 MDSnV vegetation height, in Spanish
+  with the Estudio identity across normalized/poster horizontal and vertical
+  A4 maps in `output_esparraguera/`.
+- Added four flat black-style Esparraguera examples
+  (`examples/gallery/generate_esparraguera_monochrome.py`) with a black
+  corporate layout, no shadows and the original coloured geometry/raster
+  data styles (`output_esparraguera/monocromo/`), plus the optional
+  `Estilo.sombra_placa` switch to disable the main-map plate shadow.
+- Branded showcase soil-loss raster opacity lowered to 60 % over the PNOA
+  orthophoto; map data rows gain more top/bottom breathing room inside their
+  panel.
+- Removed the title-card drop-shadow feature (`EstiloTitulo.sombra_*`), the
+  `N` label on the north arrow, and data geometries/rasters from the
+  situation map (basemap + study-area frame/marker only).
 
 ### Removed
 - The QR block (`Bloques.qr`, `CartoMap.qr_texto`, `_dibujar_qr`) and the
   `qrcode` dependency, along with its space in every template and gallery.
+- Legacy planning/audit documents (`plan.md`, `docs/audit_summary.md`),
+  generated tile caches and review outputs, and placeholder repository URLs.
 
 ### Fixed
 - Horizontal `poster` title card subtitles now keep their `subtitulo` role,
@@ -132,4 +167,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publishing) and `dependabot.yml` GitHub Actions workflows.
 - AGENTS.md, CONTRIBUTING.md, SECURITY.md.
 
-[0.1.1]: https://github.com/tu-usuario/cartocanvas/releases/tag/v0.1.1
+

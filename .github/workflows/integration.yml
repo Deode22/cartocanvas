@@ -23,8 +23,8 @@ jobs:
       - name: Install project with dev extras
         run: uv sync --extra dev
 
-      - name: Run integration tests
-        run: uv run pytest -q -m integration --junitxml=integration.xml
+      - name: Run visual/network example suite
+        run: uv run python examples/testing/run_all.py
 
       - name: Upload generated artifacts
         if: always()
@@ -32,6 +32,6 @@ jobs:
         with:
           name: integration-output
           path: |
-            examples/output/*.pdf
-            examples/output/*.png
+            examples/output/**/*.pdf
+            examples/output/**/*.png
           if-no-files-found: ignore
