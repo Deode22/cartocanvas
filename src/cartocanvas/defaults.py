@@ -3,28 +3,20 @@
 from __future__ import annotations
 
 # Capas base por defecto (se pueden sustituir por completo en CartoMap).
-# Mapa principal: Esri World Imagery (XYZ) + ortofoto IGN (WMS).
+# Mapa principal: PNOA Máxima Actualidad (IGN WMS).
 DEFAULT_CAPAS_PRINCIPALES: list[dict] = [
     {
-        "tipo": "xyz",
-        "url": (
-            "https://server.arcgisonline.com/ArcGIS/rest/services/"
-            "World_Imagery/MapServer/tile/{z}/{y}/{x}"
-        ),
-        "nombre": "Esri World Imagery",
-        "zoom_ajuste": 2,
-        "atribucion": "Esri World Imagery",
-    },
-    {
         "tipo": "wms",
-        "url": "https://www.ign.es/wms-inspire/ign-base",
-        "capa": "IGNBaseOrto",
+        "url": "https://www.ign.es/wms-inspire/pnoa-ma",
+        "capa": "OI.OrthoimageCoverage",
+        "nombre": "PNOA Máxima Actualidad",
         "opacidad": 1.0,
-        "atribucion": "(C) IGN Espana (WMS IGN-Base)",
+        "atribucion": "© IGN · PNOA MA",
     },
 ]
 
-# Mapa de situacion: Esri Community Map (teselas vectoriales MVT, con estilo).
+# Mapa de situacion: Esri Community Map (ArcGIS, teselas vectoriales MVT
+# con estilo cartográfico y etiquetas).
 DEFAULT_CAPAS_SITUACION: list[dict] = [
     {
         "tipo": "xyzvectortiles",

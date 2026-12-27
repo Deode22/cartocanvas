@@ -41,9 +41,9 @@ class TestHelpers:
     def test_flecha_norte_crea_flecha(self, fig):
         ax = fig.add_subplot(111)
         flecha_norte(ax, 100, 100, 1.0)
-        # Two symmetric halves + the N label, without the old accent pivot.
+        # Two symmetric halves, no label and no old accent pivot.
         assert len(ax.patches) == 2
-        assert ax.texts
+        assert not ax.texts
 
     def test_flecha_norte_sin_punto_de_acento(self, fig):
         from matplotlib.colors import to_rgba

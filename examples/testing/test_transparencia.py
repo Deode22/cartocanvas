@@ -1,8 +1,8 @@
 """Test: transparencia del raster (opacidad)."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def _plano(nombre: str, opacidad: float) -> None:

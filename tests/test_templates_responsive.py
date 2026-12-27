@@ -366,6 +366,33 @@ class TestEditableBlocks:
         finally:
             plt.close(fig)
 
+    def test_logo_imagen_recorta_padding_transparente(self, tmp_path):
+        from PIL import Image
+
+        # Wide visible mark inside a square transparent canvas.
+        im = Image.new("RGBA", (200, 200), (0, 0, 0, 0))
+        for x in range(20, 180):
+            for y in range(90, 110):
+                im.putpixel((x, y), (40, 80, 60, 255))
+        ruta = tmp_path / "logo_padded.png"
+        im.save(ruta)
+
+        lay = Layout.cargar("poster", "A4")
+        fig = plt.figure(figsize=(8, 6))
+        try:
+            fig.cc_layout = lay
+            zona = {
+                "x0": 0, "y0": 0, "x1": 60, "y1": 14, "w": 60, "h": 14,
+                "borde": False, "fondo": False,
+            }
+            m = CartoMap(logo=str(ruta), empresa="Empresa")
+            m._dibujar_logo(fig, lay, zona, m.estilo)
+            extent = fig.axes[-1].images[0].get_extent()
+            # Aspect ratio 160:20 must drive the width (~22 mm cap).
+            assert (extent[1] - extent[0]) > 15.0
+        finally:
+            plt.close(fig)
+
     def test_barra_escala_nunca_sale_del_ancho(self):
         fig = plt.figure(figsize=(4, 2))
         try:
@@ -546,9 +573,6 @@ class TestExportar:
                     opacidad_fondo=0.5,
                     color_texto="#FFEEDD",
                     color_subtitulo="#AABBCC",
-                    sombra_opacidad=0.4,
-                    sombra_color="#000000",
-                    sombra_offset_mm=2.0,
                 ),
             )
             m._dibujar_banda_titulo(
@@ -561,14 +585,6 @@ class TestExportar:
             ]
             assert fondos and any(
                 abs(p.get_alpha() - 0.5) < 1e-6 for p in fondos
-            )
-            sombras = [
-                p for p in fig.patches
-                if tuple(round(c, 3) for c in p.get_facecolor()[:3])
-                == tuple(round(c, 3) for c in to_rgba("#000000")[:3])
-            ]
-            assert sombras and any(
-                abs(p.get_alpha() - 0.4) < 1e-6 for p in sombras
             )
             colores_texto = [
                 tuple(round(c, 3) for c in to_rgba(t.get_color())[:3])

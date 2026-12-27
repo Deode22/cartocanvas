@@ -15,20 +15,23 @@ uv sync --extra dev
 Before opening a pull request, make sure these are green:
 
 ```bash
-uv run ruff check src/ tests/
+uv run ruff check src/ tests/ examples/
 uv run mypy src/cartocanvas
 uv run pytest -q
 uv run python -m build
 uv run twine check dist/*
 ```
 
-## Tests
+## Tests and examples
 
 - **Hermetic unit tests** live in `tests/` and run with plain `pytest`.
   They must never require network access.
-- **Integration tests** (basemaps, WMS, MVT downloads, full `CartoMap.generar()`)
-  are marked with `@pytest.mark.integration` and run in the nightly
-  `integration.yml` workflow. Do not add slow/network tests to the default suite.
+- **Visual/network scenarios** live in `examples/testing/` (basemaps, WMS, MVT
+  downloads, full `CartoMap.generar()`) and run with
+  `uv run python examples/testing/run_all.py` in the nightly `integration.yml`
+  workflow. Do not add slow/network tests to the default suite.
+- **Runnable examples**, sample data and the gallery generators are organized
+  under `examples/` (see `examples/README.md`).
 
 ## Conventions
 

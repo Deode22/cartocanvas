@@ -5,9 +5,9 @@ situacion + filas personalizadas) para revisar visualmente las tres
 disposiciones en ambos tamanos de pagina.
 """
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base, poligono_zona
+
+import cartocanvas as cc
 
 ESTILOS = ["default", "normalized", "poster"]
 FORMATOS = ["A4", "A3"]
