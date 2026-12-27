@@ -15,11 +15,11 @@ column dividers and configurable title shading, opacity and text colours.
 ## Features
 
 - **Horizontal (landscape) families**, default orientation `horizontal`:
-  - `normalized` — technical/official sheet with the **map occupying two
+  - `normalized`: technical/official sheet with the **map occupying two
     thirds of the sheet height**, a poster-style title card and a measured
     bottom cartouche band (metadata · legend/notes · locator · north/scale)
     plus a sources strip.
-  - `poster` — editorial sheet with a **3/4 map + 1/4 vertical side panel**,
+  - `poster`: editorial sheet with a **3/4 map + 1/4 vertical side panel**,
     configurable on the right (default) or left (`panel_position="left"`).
   - `default` - classic layout with the title band above the map and a side
     cartouche, kept for backwards compatibility.
@@ -30,10 +30,10 @@ column dividers and configurable title shading, opacity and text colours.
     landscape; vertical dispatches to `vertical_iso_normalized`.
 - **Purpose-built vertical (portrait) families**, always with the **cartouche
   at the bottom** (never squashed landscape layouts):
-  - `vertical_normalized` — technical portrait sheet: map on top, bottom
+  - `vertical_normalized`: technical portrait sheet: map on top, bottom
     title card, two-column cartouche (metadata/scale/logo + legend, notes and
     locator).
-  - `vertical_poster` — editorial portrait poster: large full-width title card
+  - `vertical_poster`: editorial portrait poster: large full-width title card
     on top, wide map, two-column bottom cartouche card.
   - `vertical_commercial` - commercial/infographic portrait: dark title card,
     wide map and bottom cartouche with notes strip and logo contact row.
@@ -275,7 +275,7 @@ geopandas is never imported.
 Runnable examples and their sample data live under [`examples/`](examples/README.md),
 organized into `basic/`, `gallery/`, `testing/` and `data/`.
 
-1. **Hermetic template gallery** — renders all current families
+1. **Hermetic template gallery**: renders all current families
    (`normalized`, `poster`, `default`, `vertical_normalized`,
    `vertical_poster`, `vertical_commercial`) in A4/A3 and the `minimum`,
    `estandar` and `extremo` scenarios, in both PDF and PNG:
@@ -287,7 +287,7 @@ organized into `basic/`, `gallery/`, `testing/` and `data/`.
    Output: `output/review/` (git-ignored) with names such as
    `vertical_poster_A4_vertical_estandar.pdf` and `.png`.
 
-2. **Real-data Spain gallery** — renders real municipal boundaries of the Vega
+2. **Real-data Spain gallery**: renders real municipal boundaries of the Vega
    de Granada (`examples/data/`) over the default Esri/IGN basemaps and vector
    locator tiles, exercising every family with real geometries and network
    layers:
@@ -299,7 +299,7 @@ organized into `basic/`, `gallery/`, `testing/` and `data/`.
    Output: `output/review/espana/` (git-ignored) with samples such as
    `espana_vertical_commercial_A3_vertical_estandar.pdf` and `.png`.
 
-3. **Branded A4 showcase gallery** — renders four PNG maps (300 DPI) for
+3. **Branded A4 showcase gallery**: renders four PNG maps (300 DPI) for
    Estudio (`normalized` horizontal/vertical with the RUSLE raster) and
    Company Inc. (`poster` horizontal/vertical with Vega de Granada
    due-diligence localization):
@@ -310,7 +310,7 @@ organized into `basic/`, `gallery/`, `testing/` and `data/`.
 
    Output: `output/review/brand/` (git-ignored).
 
-4. **Esparraguera MUP Nº 132 suite** — renders seven studies (location,
+4. **Esparraguera MUP Nº 132 suite**: renders seven studies (location,
    August 2026 Sentinel-2 NDVI and NDMI, D8 flow accumulation, TRI,
    preferential accumulation zones and 2017 vegetation height) in Spanish with
    the Estudio identity, each in normalized/poster horizontal/vertical A4:
@@ -335,17 +335,17 @@ municipal geometries.
 
 ## Documentation
 
-- [`docs/wiki/index.md`](docs/wiki/index.md) — complete English wiki and user
+- [`docs/wiki/index.md`](docs/wiki/index.md): complete English wiki and user
   guide: installation, quick start, templates, blocks, styles, data layers,
   legends, base maps, CRS/extent, exports, localisation, examples, standards,
   API reference and development guide.
-- [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: start
+- [`docs/guia_uso.md`](docs/guia_uso.md): guía de uso en español: start
   rápido sin red, plantillas, blocks, legend dinámica, estilos, exportación,
   errores frecuentes y verificación de galerías.
-- [`docs/design_standards.md`](docs/design_standards.md) — reglas
+- [`docs/design_standards.md`](docs/design_standards.md): reglas
   cartográficas y editoriales aplicadas (ISO 216, ISO 5457, ISO 7200,
   ISO 19115, IGN/OGC) y arquitectura de plantillas.
-- [`examples/README.md`](examples/README.md) — index of runnable examples,
+- [`examples/README.md`](examples/README.md): index of runnable examples,
   galleries, sample data and the visual test suite.
 
 ### Documentation site
