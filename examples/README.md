@@ -52,6 +52,10 @@ uv run python examples/basic/ejemplo_geometria.py
   A4 normalized PNGs for Localización, NDVI, NDMI and Altura de la vegetación
   (black corporate layout, no shadow plates, original coloured data overlays
   and raster ramps/classes) to `output_esparraguera/monocromo/`.
+- `gallery/generate_dist_gallery.py` renders the six-map English product
+  showcase suite for Esparraguera (location/TRI/accumulation zones, horizontal
+  and vertical, corporate `#BF935E`, typewriter poster typography, PNG only) to
+  `examples/output_dist/` using `docs/assets/logo.*`.
 
 ```bash
 uv run python examples/gallery/generate_gallery.py
