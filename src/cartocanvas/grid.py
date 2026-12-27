@@ -209,12 +209,24 @@ def reticula_principal(
     xs, ys = _elegir_pasos(
         (x0, y0, x1, y1), objetivo=objetivo, max_x=max_x, max_y=max_y
     )
+    ancho_eje = max(1e-9, x1 - x0)
+    margen_lbl = (
+        min(0.45, (etiqueta_mm * 0.5) / max(ancho, 1e-6))
+        if ancho > 0 else 0.0
+    )
 
     for x in xs:
         ax.plot([x, x], [y0, y1], color=color_linea, lw=lw,
                 alpha=alpha_linea, zorder=6)
-        ax.annotate(_fmt_numero(x), (x, y0), xytext=(0, -offset),
-                    textcoords="offset points", ha="center", va="top",
+        frac = (x - x0) / ancho_eje
+        if frac < margen_lbl:
+            ha, dx = "left", offset
+        elif frac > 1.0 - margen_lbl:
+            ha, dx = "right", -offset
+        else:
+            ha, dx = "center", 0.0
+        ax.annotate(_fmt_numero(x), (x, y0), xytext=(dx, -offset),
+                    textcoords="offset points", ha=ha, va="top",
                     fontsize=tam, color=color_texto, bbox=bb,
                     annotation_clip=False)
     for y in ys:

@@ -1,11 +1,13 @@
-"""Generate the six-map English product showcase suite for Esparraguera.
+"""Generate the English product showcase suite for Esparraguera.
 
 Outputs only PNG files to ``examples/output_dist/``:
 
-* Location map (poster horizontal/vertical, monochrome black layout) — uses
+* Location map (poster horizontal/vertical, monochrome black layout) - uses
   the original coloured MUP polygon over PNOA and Esri Community Map.
 * TRI map (normalized horizontal/vertical, corporate colour #BF935E, normal
-  sans-serif typography, coloured data) — no title background shading.
+  sans-serif typography, coloured data) - no title background shading.
+* ISO-norm TRI map (ISO 5457/7200 technical sheet, clean margins, monochrome
+  chrome, horizontal/vertical) with compact EPSG projection metadata.
 * Preferential accumulation zones map (poster horizontal/vertical, corporate
   colour #BF935E, typewriter typography).
 
@@ -276,6 +278,20 @@ CASES = (
         "color",
     ),
     (
+        "esparraguera_tri_iso_norm_horizontal",
+        "tri",
+        "iso-norm",
+        "horizontal",
+        "color",
+    ),
+    (
+        "esparraguera_tri_iso_norm_vertical",
+        "tri",
+        "iso-norm",
+        "vertical",
+        "color",
+    ),
+    (
         "accumulation_zones_poster_horizontal",
         "accumulation_zones",
         "poster",
@@ -319,6 +335,8 @@ def main() -> None:
                 subtitulo=estudio.subtitulo,
                 empresa="CartoCanvas",
                 autor="CartoCanvas",
+                aprobador="CartoCanvas",
+                tipo_documento="Cartographic plan",
                 estilo=estilos[estilo_clave],
                 leyenda=estudio.leyenda,
                 datos=list(estudio.datos),
