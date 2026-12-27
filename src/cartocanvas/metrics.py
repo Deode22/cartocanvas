@@ -20,8 +20,8 @@ _ANCHO_MARGEN = 1.02
 
 
 @lru_cache(maxsize=8192)
-def _ancho_texto_cache(
-    texto: str,
+def _text_width_cache(
+    text: str,
     size: float,
     family: str,
     weight: str,
@@ -35,12 +35,12 @@ def _ancho_texto_cache(
     """
     prop = FontProperties(family=family, weight=weight, size=float(size))
     ancho_pt, _alto, _desc = _TEXTPATH.get_text_width_height_descent(
-        texto, prop, False
+        text, prop, False
     )
     return float(ancho_pt) * _PT_A_MM * _ANCHO_MARGEN
 
 
-class TextoAjustado(str):
+class FittedText(str):
     """A string that also carries the font size used to make it fit.
 
     Subclassing ``str`` keeps it usable anywhere a plain string is expected
@@ -50,14 +50,14 @@ class TextoAjustado(str):
 
     size: float
 
-    def __new__(cls, texto: str, size: float) -> TextoAjustado:
-        obj = super().__new__(cls, texto)
+    def __new__(cls, text: str, size: float) -> FittedText:
+        obj = super().__new__(cls, text)
         obj.size = float(size)
         return obj
 
 
-def ancho_texto_mm(
-    texto: str | None,
+def text_width_mm(
+    text: str | None,
     size: float,
     family: str,
     weight: str = "normal",
@@ -69,22 +69,22 @@ def ancho_texto_mm(
     font backend cannot measure a glyph, a conservative DejaVu-like fallback
     is used instead of raising during composition.
     """
-    if not texto:
+    if not text:
         return 0.0
     try:
-        return _ancho_texto_cache(str(texto), float(size), family, weight)
+        return _text_width_cache(str(text), float(size), family, weight)
     except Exception:
-        return len(str(texto)) * size * 0.55 * _PT_A_MM
+        return len(str(text)) * size * 0.55 * _PT_A_MM
 
 
-def ajustar_texto(
-    texto: str | None,
+def fit_text(
+    text: str | None,
     max_w_mm: float,
     size: float,
     family: str,
     weight: str = "normal",
     min_size: float = 4.0,
-) -> TextoAjustado:
+) -> FittedText:
     """Shrink and, if needed, truncate ``texto`` so it fits ``max_w_mm``.
 
     The font size is reduced in 0.25 pt steps down to ``min_size``. If the
@@ -92,50 +92,50 @@ def ajustar_texto(
     size. The returned ``TextoAjustado`` behaves like ``str`` and exposes the
     final size through ``.size``.
     """
-    texto = "" if texto is None else str(texto)
-    if not texto or max_w_mm <= 0:
-        return TextoAjustado("", size)
+    text = "" if text is None else str(text)
+    if not text or max_w_mm <= 0:
+        return FittedText("", size)
     min_size = min(min_size, size)
 
-    def _ancho(valor: str, tam: float) -> float:
-        return ancho_texto_mm(valor, tam, family, weight)
+    def _ancho(value: str, tam: float) -> float:
+        return text_width_mm(value, tam, family, weight)
 
-    if _ancho(texto, size) <= max_w_mm:
-        return TextoAjustado(texto, size)
+    if _ancho(text, size) <= max_w_mm:
+        return FittedText(text, size)
 
     tam = size
     while tam > min_size + 1e-9:
         tam = max(min_size, tam - 0.25)
-        if _ancho(texto, tam) <= max_w_mm:
-            return TextoAjustado(texto, tam)
+        if _ancho(text, tam) <= max_w_mm:
+            return FittedText(text, tam)
 
-    if _ancho(texto, min_size) <= max_w_mm:
-        return TextoAjustado(texto, min_size)
+    if _ancho(text, min_size) <= max_w_mm:
+        return FittedText(text, min_size)
 
     elipsis = "…"
     if _ancho(elipsis, min_size) > max_w_mm:
-        return TextoAjustado("", min_size)
+        return FittedText("", min_size)
 
-    lo, hi = 0, len(texto)
+    lo, hi = 0, len(text)
     while lo < hi:
         mid = (lo + hi + 1) // 2
-        candidato = texto[:mid].rstrip() + elipsis
+        candidato = text[:mid].rstrip() + elipsis
         if _ancho(candidato, min_size) <= max_w_mm:
             lo = mid
         else:
             hi = mid - 1
-    return TextoAjustado(texto[:lo].rstrip() + elipsis, min_size)
+    return FittedText(text[:lo].rstrip() + elipsis, min_size)
 
 
-def envolver_texto(
-    texto: str | None,
+def wrap_text(
+    text: str | None,
     max_w_mm: float,
     size: float,
     family: str,
     weight: str = "normal",
     max_lines: int | None = None,
     min_size: float = 4.0,
-) -> list[TextoAjustado]:
+) -> list[FittedText]:
     """Word-wrap ``texto`` into lines that fit ``max_w_mm``.
 
     The text is first wrapped at ``size``. If ``max_lines`` is given and the
@@ -144,7 +144,7 @@ def envolver_texto(
     with an ellipsis. Every line is returned as a :class:`TextoAjustado` so
     callers can read the common font size from any line.
     """
-    limpio = " ".join(str(texto or "").split())
+    limpio = " ".join(str(text or "").split())
     if not limpio or max_w_mm <= 0:
         return []
     min_size = min(min_size, size)
@@ -152,49 +152,49 @@ def envolver_texto(
         max_lines = max(1, int(max_lines))
 
     def _wrap(tam: float) -> list[str]:
-        lineas: list[str] = []
+        lines: list[str] = []
         actual = ""
         for palabra in limpio.split(" "):
             candidato = palabra if not actual else f"{actual} {palabra}"
-            if ancho_texto_mm(candidato, tam, family, weight) <= max_w_mm:
+            if text_width_mm(candidato, tam, family, weight) <= max_w_mm:
                 actual = candidato
                 continue
             if actual:
-                lineas.append(actual)
+                lines.append(actual)
                 actual = ""
-            if ancho_texto_mm(palabra, tam, family, weight) <= max_w_mm:
+            if text_width_mm(palabra, tam, family, weight) <= max_w_mm:
                 actual = palabra
                 continue
             # A single word wider than the box: split it by characters.
             trozo = ""
             for ch in palabra:
                 if (
-                    ancho_texto_mm(trozo + ch, tam, family, weight) <= max_w_mm
+                    text_width_mm(trozo + ch, tam, family, weight) <= max_w_mm
                     or not trozo
                 ):
                     trozo += ch
                 else:
-                    lineas.append(trozo)
+                    lines.append(trozo)
                     trozo = ch
             actual = trozo
         if actual:
-            lineas.append(actual)
-        return lineas
+            lines.append(actual)
+        return lines
 
     tam = float(size)
-    lineas = _wrap(tam)
+    lines = _wrap(tam)
     if max_lines is None:
-        return [TextoAjustado(linea, tam) for linea in lineas]
+        return [FittedText(line, tam) for line in lines]
 
-    while len(lineas) > max_lines and tam > min_size + 1e-9:
+    while len(lines) > max_lines and tam > min_size + 1e-9:
         tam = max(min_size, tam - 0.25)
-        lineas = _wrap(tam)
+        lines = _wrap(tam)
 
-    if len(lineas) > max_lines:
-        lineas = lineas[:max_lines]
-        lineas[-1] = str(
-            ajustar_texto(
-                lineas[-1] + "…",
+    if len(lines) > max_lines:
+        lines = lines[:max_lines]
+        lines[-1] = str(
+            fit_text(
+                lines[-1] + "…",
                 max_w_mm,
                 tam,
                 family,
@@ -202,4 +202,4 @@ def envolver_texto(
                 min_size=min_size,
             )
         )
-    return [TextoAjustado(linea, tam) for linea in lineas]
+    return [FittedText(line, tam) for line in lines]

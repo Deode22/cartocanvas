@@ -6,24 +6,24 @@ import cartocanvas as cc
 
 
 def main() -> None:
-    plano = plano_base(
+    map_obj = plano_base(
         "test_geometria",
-        leyenda=cc.Leyenda(
-            titulo="AMBITO",
-            entradas=[
-                cc.Geometria(
+        legend=cc.Legend(
+            title="AMBITO",
+            entries=[
+                cc.Geometry(
                     POLIGONO,
-                    relleno="#1d4ed8",
-                    borde="#dc2626",
-                    borde_grosor=1.5,
-                    opacidad=0.3,
-                    etiqueta="Zona de estudio",
+                    fill="#1d4ed8",
+                    stroke="#dc2626",
+                    stroke_width=1.5,
+                    opacity=0.3,
+                    label="Zona de estudio",
                 ),
             ],
         ),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
 
 
 if __name__ == "__main__":

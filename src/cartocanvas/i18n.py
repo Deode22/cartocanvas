@@ -14,17 +14,17 @@ from __future__ import annotations
 
 import string
 
-IDIOMA_POR_DEFECTO = "EN"
-IDIOMAS_SOPORTADOS = ("EN", "ES")
+DEFAULT_LANGUAGE = "EN"
+SUPPORTED_LANGUAGES = ("EN", "ES")
 
 # catálogo: texto en español -> traducciones por idioma.
-_CATALOGO: dict[str, dict[str, str]] = {
+_CATALOG: dict[str, dict[str, str]] = {
     # Títulos de zonas del cajetín
     "DATOS DEL PLANO": {"EN": "MAP DATA", "ES": "DATOS DEL PLANO"},
     "LEYENDA": {"EN": "LEGEND", "ES": "LEYENDA"},
     "SITUACIÓN 1:{escala}": {
-        "EN": "SITUATION MAP 1:{escala}",
-        "ES": "SITUACIÓN 1:{escala}",
+        "EN": "SITUATION MAP 1:{scale}",
+        "ES": "SITUACIÓN 1:{scale}",
     },
     # Filas de "Datos del plano"
     "Escala": {"EN": "Scale", "ES": "Escala"},
@@ -78,66 +78,70 @@ _CATALOGO: dict[str, dict[str, str]] = {
 }
 
 
-def normalizar_idioma(lang: str | None = None) -> str:
+def normalize_language(lang: str | None = None) -> str:
     """Devuelve el idioma normalizado (``"EN"``/``"ES"``).
 
     Acepta ``None`` (usa el idioma por defecto), minúsculas, mayúsculas o
     formas mixtas. Lanza ``ValueError`` para idiomas no soportados.
     """
     if lang is None:
-        return IDIOMA_POR_DEFECTO
+        return DEFAULT_LANGUAGE
     if not isinstance(lang, str):
         raise ValueError(f"El idioma debe ser 'EN' o 'ES', no {lang!r}")
     lang = lang.strip().upper()
-    if lang not in IDIOMAS_SOPORTADOS:
+    if lang not in SUPPORTED_LANGUAGES:
         raise ValueError(
             f"Idioma no soportado: {lang!r}. Usa 'EN' o 'ES'."
         )
     return lang
 
 
-def traducir(texto: str | None, lang: str | None = None) -> str | None:
+def translate(text: str | None, lang: str | None = None) -> str | None:
     """Traduce un texto fijo del plano al idioma pedido.
 
     Si el texto no está en el catálogo se devuelve tal cual (fallback).
     """
-    if not texto:
-        return texto
-    lang = normalizar_idioma(lang)
-    traduccion = _CATALOGO.get(texto)
+    if not text:
+        return text
+    lang = normalize_language(lang)
+    traduccion = _CATALOG.get(text)
     if traduccion is None:
-        return texto
-    return traduccion.get(lang, texto)
+        return text
+    return traduccion.get(lang, text)
 
 
-def formatear_entero(valor: int | float, lang: str | None = None) -> str:
+def format_integer(value: int | float, lang: str | None = None) -> str:
     """Format an integer with locale-aware thousands separators.
 
     ``EN`` uses commas (``15,000``) and ``ES`` uses dots (``15.000``). The
     helper is intentionally pure so it can be used by both the data panel and
     the situation-map title without pulling in any rendering dependency.
     """
-    lang = normalizar_idioma(lang)
-    numero = round(valor)
+    lang = normalize_language(lang)
+    numero = round(value)
     if lang == "ES":
         return f"{numero:,}".replace(",", ".")
     return f"{numero:,}"
 
 
-def formatear(texto: str | None, lang: str | None = None,
-              **kwargs) -> str:
-    """Traduce y luego aplica ``.format`` (para textos con ``{escala}``).
+def format_text(text: str | None, lang: str | None = None,
+                **kwargs) -> str:
+    """Translate and then apply ``.format`` (for ``{scale}`` templates).
 
-    Es tolerante: si falta una clave o hay llaves literales, devuelve el texto
-    sin formatear en vez de lanzar ``ValueError``.
+    Missing placeholders or literal braces are handled safely; the original
+    translated text is returned instead of raising ``ValueError``.
     """
-    traducido = traducir(texto, lang) or ""
+    if "scale" in kwargs and "escala" not in kwargs:
+        kwargs["escala"] = kwargs["scale"]
+    traducido = translate(text, lang) or ""
 
-    class _CamposSeguros(dict):
-        def __missing__(self, clave):
-            return "{" + clave + "}"
+    class _SafeFields(dict):
+        def __missing__(self, key):
+            return "{" + key + "}"
 
     try:
-        return string.Formatter().vformat(traducido, (), _CamposSeguros(kwargs))
+        return string.Formatter().vformat(
+            traducido, (), _SafeFields(kwargs)
+        )
     except Exception:
         return traducido

@@ -6,25 +6,25 @@ import cartocanvas as cc
 
 
 def main() -> None:
-    plano = plano_base(
+    map_obj = plano_base(
         "test_fuentes",
-        estilo=cc.Estilo(
-            color_corporativo="#1f2937",
-            fuente_titulos="Georgia",
-            fuente_cuerpo="Verdana",
+        style=cc.Style(
+            corporate_color="#1f2937",
+            title_font="Georgia",
+            body_font="Verdana",
         ),
-        leyenda=cc.Leyenda(
-            titulo="EROSION",
-            entradas=[
-                cc.RasterRampa(
+        legend=cc.Legend(
+            title="EROSION",
+            entries=[
+                cc.RasterRamp(
                     RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
             ],
         ),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
 
 
 if __name__ == "__main__":

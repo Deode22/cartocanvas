@@ -12,12 +12,12 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-from .defaults import CABECERA_MM, PANEL_PADDING_MM
+from .defaults import HEADER_MM, PANEL_PADDING_MM
 
 # Shared row metrics in A4 millimetres (multiplied by the typographic factor).
 LEGEND_ROW_MM = 4.6
 DATA_ROW_MM = 4.1
-ROW_TOP_MM = CABECERA_MM + PANEL_PADDING_MM - 0.3  # 7.2 mm from panel top
+ROW_TOP_MM = HEADER_MM + PANEL_PADDING_MM - 0.3  # 7.2 mm from panel top
 ROW_BOTTOM_MM = 3.2
 MIN_ROW_MM = 3.0
 LEGEND_COL_GAP_MM = 2.0
@@ -26,53 +26,53 @@ SWATCH_H_MM = 3.0
 
 
 @dataclass(frozen=True)
-class PlanLeyenda:
+class LegendPlan:
     """Computed geometry for a legend panel."""
 
-    n_cols: int
-    rows_per_col: int
-    paso: float
-    col_w: float
-    visibles: int
+    columns: int
+    rows_per_column: int
+    pitch: float
+    column_width: float
+    visible: int
     extra: int
-    inicio: float
+    start: float
     gap: float
     pad_x: float
     swatch_w: float
     swatch_h: float
-    alto_usado: float
-    tolerante: bool = True
+    used_height: float
+    tolerant: bool = True
 
     def as_dict(self) -> dict:
         return {
-            "n_cols": self.n_cols,
-            "rows_per_col": self.rows_per_col,
-            "paso": self.paso,
-            "col_w": self.col_w,
-            "visibles": self.visibles,
+            "n_cols": self.columns,
+            "rows_per_col": self.rows_per_column,
+            "paso": self.pitch,
+            "col_w": self.column_width,
+            "visibles": self.visible,
             "extra": self.extra,
-            "inicio": self.inicio,
+            "inicio": self.start,
             "gap": self.gap,
             "pad_x": self.pad_x,
             "swatch_w": self.swatch_w,
             "swatch_h": self.swatch_h,
-            "alto_usado": self.alto_usado,
+            "alto_usado": self.used_height,
         }
 
 
-def planificar_leyenda(
+def plan_legend(
     n: int,
     *,
-    ancho_panel: float,
-    alto_panel: float,
+    panel_width: float,
+    panel_height: float,
     typ: float,
-    ancho_etiqueta: float = 0.0,
-    ancho_rango: float = 0.0,
-    inicio: float | None = None,
-    paso_base: float | None = None,
-    tolerante: bool = True,
+    label_width: float = 0.0,
+    range_width: float = 0.0,
+    start: float | None = None,
+    base_pitch: float | None = None,
+    tolerant: bool = True,
     max_cols: int = 4,
-) -> PlanLeyenda:
+) -> LegendPlan:
     """Plan columns, rows, pitch and visible entries for a legend panel.
 
     Parameters are in millimetres. ``typ`` is the page typographic factor
@@ -81,89 +81,89 @@ def planificar_leyenda(
     readable beside the swatch; it raises the minimum column width so ranges
     are not truncated before considering more columns.
     """
-    inicio = (ROW_TOP_MM * typ) if inicio is None else float(inicio)
-    paso_base = (LEGEND_ROW_MM * typ) if paso_base is None else float(paso_base)
+    start = (ROW_TOP_MM * typ) if start is None else float(start)
+    base_pitch = (LEGEND_ROW_MM * typ) if base_pitch is None else float(base_pitch)
     pad_x = PANEL_PADDING_MM * typ
     gap = LEGEND_COL_GAP_MM * typ
     sw = SWATCH_W_MM * typ
     sh = SWATCH_H_MM * typ
-    bottom = max(ROW_BOTTOM_MM * typ, paso_base * 0.55)
+    bottom = max(ROW_BOTTOM_MM * typ, base_pitch * 0.55)
     min_pitch = MIN_ROW_MM * typ
 
     if n <= 0:
-        return PlanLeyenda(
-            n_cols=1,
-            rows_per_col=1,
-            paso=paso_base,
-            col_w=max(1.0, ancho_panel - 2 * pad_x),
-            visibles=0,
+        return LegendPlan(
+            columns=1,
+            rows_per_column=1,
+            pitch=base_pitch,
+            column_width=max(1.0, panel_width - 2 * pad_x),
+            visible=0,
             extra=0,
-            inicio=inicio,
+            start=start,
             gap=gap,
             pad_x=pad_x,
             swatch_w=sw,
             swatch_h=sh,
-            alto_usado=inicio + bottom,
-            tolerante=tolerante,
+            used_height=start + bottom,
+            tolerant=tolerant,
         )
 
-    ancho_util = max(1.0, ancho_panel - 2 * pad_x)
+    ancho_util = max(1.0, panel_width - 2 * pad_x)
     # A column must fit the swatch, gutter and the full widest label/range
     # without relying on ellipsis truncation. When the panel is narrow this
     # intentionally collapses to one column and compresses the row pitch
     # instead of hiding parts of the legend text.
     min_col = max(
         18.0 * typ,
-        sw + gap + max(ancho_etiqueta, ancho_rango) + 1.2 * typ,
+        sw + gap + max(label_width, range_width) + 1.2 * typ,
     )
     max_feasible = max(1, int((ancho_util + gap) // (min_col + gap)))
     max_feasible = max(1, min(max_cols, max_feasible))
 
-    disponible = alto_panel - inicio - bottom
+    disponible = panel_height - start - bottom
 
     def _height(rows: int, pitch: float) -> float:
-        return inicio + max(0, rows - 1) * pitch + bottom
+        return start + max(0, rows - 1) * pitch + bottom
 
     if disponible <= 0:
         # Not even one row fits: in tolerant mode show a clipped panel with a
         # zero-height content area rather than overflowing; strict callers get
         # a plan with zero visible rows and let the canvas raise.
-        return PlanLeyenda(
-            n_cols=1,
-            rows_per_col=1,
-            paso=paso_base,
-            col_w=ancho_util,
-            visibles=0,
+        return LegendPlan(
+            columns=1,
+            rows_per_column=1,
+            pitch=base_pitch,
+            column_width=ancho_util,
+            visible=0,
             extra=n,
-            inicio=inicio,
+            start=start,
             gap=gap,
             pad_x=pad_x,
             swatch_w=sw,
             swatch_h=sh,
-            alto_usado=alto_panel,
-            tolerante=tolerante,
+            used_height=panel_height,
+            tolerant=tolerant,
         )
 
     # 1) Try to fit every row at the base pitch. Fewer columns read better, so
     # pick the smallest column count that fits vertically.
     for cols in range(1, max_feasible + 1):
         rows = math.ceil(n / cols)
-        if _height(rows, paso_base) <= alto_panel + 1e-6:
-            col_w = (ancho_util - (cols - 1) * gap) / cols
-            return PlanLeyenda(
-                n_cols=cols,
-                rows_per_col=rows,
-                paso=paso_base,
-                col_w=col_w,
-                visibles=n,
+        if _height(rows, base_pitch) <= panel_height + 1e-6:
+            column_width = (ancho_util - (cols - 1) * gap) / cols
+            return LegendPlan(
+                columns=cols,
+                rows_per_column=rows,
+                pitch=base_pitch,
+                column_width=column_width,
+                visible=n,
                 extra=0,
-                inicio=inicio,
+                start=start,
                 gap=gap,
                 pad_x=pad_x,
                 swatch_w=sw,
                 swatch_h=sh,
-                alto_usado=_height(rows, paso_base),
-                tolerante=tolerante,
+                used_height=_height(rows, base_pitch),
+                tolerant=tolerant,
             )
 
     # 2) Use the maximum sensible number of columns and compress the pitch,
@@ -171,53 +171,53 @@ def planificar_leyenda(
     cols = max_feasible
     rows = math.ceil(n / cols)
     min_height = _height(rows, min_pitch)
-    if min_height <= alto_panel + 1e-6:
-        paso = (
-            min(paso_base, disponible / (rows - 1))
-            if rows > 1 else paso_base
+    if min_height <= panel_height + 1e-6:
+        pitch = (
+            min(base_pitch, disponible / (rows - 1))
+            if rows > 1 else base_pitch
         )
-        paso = max(min_pitch, paso)
-        col_w = (ancho_util - (cols - 1) * gap) / cols
-        return PlanLeyenda(
-            n_cols=cols,
-            rows_per_col=rows,
-            paso=paso,
-            col_w=col_w,
-            visibles=n,
+        pitch = max(min_pitch, pitch)
+        column_width = (ancho_util - (cols - 1) * gap) / cols
+        return LegendPlan(
+            columns=cols,
+            rows_per_column=rows,
+            pitch=pitch,
+            column_width=column_width,
+            visible=n,
             extra=0,
-            inicio=inicio,
+            start=start,
             gap=gap,
             pad_x=pad_x,
             swatch_w=sw,
             swatch_h=sh,
-            alto_usado=_height(rows, paso),
-            tolerante=tolerante,
+            used_height=_height(rows, pitch),
+            tolerant=tolerant,
         )
 
     # 3) Truncate with a final "… +N" summary row when the layout is tolerant.
     cap_rows = max(1, int(disponible // min_pitch) + 1)
     capacity = cap_rows * cols
-    visibles = max(0, capacity - (1 if n > 0 else 0))
-    visibles = min(n, visibles)
-    extra = n - visibles
-    rows = max(1, math.ceil((visibles + (1 if extra > 0 else 0)) / cols))
-    paso = (
-        max(min_pitch, min(paso_base, disponible / (rows - 1)))
-        if rows > 1 else paso_base
+    visible = max(0, capacity - (1 if n > 0 else 0))
+    visible = min(n, visible)
+    extra = n - visible
+    rows = max(1, math.ceil((visible + (1 if extra > 0 else 0)) / cols))
+    pitch = (
+        max(min_pitch, min(base_pitch, disponible / (rows - 1)))
+        if rows > 1 else base_pitch
     )
-    col_w = (ancho_util - (cols - 1) * gap) / cols
-    return PlanLeyenda(
-        n_cols=cols,
-        rows_per_col=rows,
-        paso=paso,
-        col_w=col_w,
-        visibles=visibles,
+    column_width = (ancho_util - (cols - 1) * gap) / cols
+    return LegendPlan(
+        columns=cols,
+        rows_per_column=rows,
+        pitch=pitch,
+        column_width=column_width,
+        visible=visible,
         extra=extra,
-        inicio=inicio,
+        start=start,
         gap=gap,
         pad_x=pad_x,
         swatch_w=sw,
         swatch_h=sh,
-        alto_usado=_height(rows, paso),
-        tolerante=tolerante,
+        used_height=_height(rows, pitch),
+        tolerant=tolerant,
     )

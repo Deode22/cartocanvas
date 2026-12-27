@@ -94,38 +94,38 @@ VARIANTS = (
 
 
 @dataclass(frozen=True)
-class Estudio:
-    clave: str
-    titulo: str
-    subtitulo: str
-    leyenda: cc.Leyenda
-    datos: tuple[cc.Dato, ...]
-    notas: str
-    fuente: str
-    codigo: str
+class Study:
+    key: str
+    title: str
+    subtitle: str
+    legend: cc.Legend
+    metadata: tuple[cc.DataRow, ...]
+    notes: str
+    source: str
+    code: str
 
 
-def _estilo_estudio() -> cc.Estilo:
+def _studio_style() -> cc.Style:
     """Warm sunset-orange identity for Estudio."""
-    return cc.Estilo(
-        color_corporativo="#C8672F",
-        color_texto="#2E2A26",
-        color_muted="#76675D",
-        color_linea="#E7D6C6",
-        color_grilla="#CDBBB0",
-        color_fondo="#FBF6F0",
-        color_marcador="#C8672F",
-        color_papel="#FFFDF9",
-        color_panel="#FFFBF6",
-        color_panel_suave="#FBF1E7",
-        color_acento="#E6A15A",
-        estilo_titulo=cc.EstiloTitulo(
-            color_fondo="#C8672F",
-            opacidad_fondo=0.12,
-            color_texto="#8C3F18",
-            color_subtitulo="#6F5D52",
-            color_meta="#6F5D52",
-            color_acento="#E6A15A",
+    return cc.Style(
+        corporate_color="#C8672F",
+        text_color="#2E2A26",
+        muted_color="#76675D",
+        line_color="#E7D6C6",
+        grid_color="#CDBBB0",
+        background_color="#FBF6F0",
+        marker_color="#C8672F",
+        paper_color="#FFFDF9",
+        panel_color="#FFFBF6",
+        soft_panel_color="#FBF1E7",
+        accent_color="#E6A15A",
+        title_style=cc.TitleStyle(
+            background_color="#C8672F",
+            background_opacity=0.12,
+            text_color="#8C3F18",
+            subtitle_color="#6F5D52",
+            meta_color="#6F5D52",
+            accent_color="#E6A15A",
         ),
     )
 
@@ -148,17 +148,17 @@ def _target_grid(mup: gpd.GeoDataFrame):
     return transform, width, height, bounds
 
 
-def _guardar_raster(
-    ruta: Path,
-    datos: np.ndarray,
+def _save_raster(
+    path: Path,
+    metadata: np.ndarray,
     transform,
     *,
     nodata: float = -9999.0,
 ) -> None:
-    ruta.parent.mkdir(parents=True, exist_ok=True)
-    arr = np.asarray(datos, dtype="float32")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    arr = np.asarray(metadata, dtype="float32")
     arr = np.where(np.isfinite(arr), arr, nodata).astype("float32")
-    perfil = {
+    profile = {
         "driver": "GTiff",
         "height": arr.shape[0],
         "width": arr.shape[1],
@@ -169,12 +169,12 @@ def _guardar_raster(
         "nodata": nodata,
         "compress": "deflate",
     }
-    with rasterio.open(ruta, "w", **perfil) as dst:
+    with rasterio.open(path, "w", **profile) as dst:
         dst.write(arr, 1)
 
 
-def _ruta_cache_valida(*rutas: Path) -> bool:
-    return all(r.exists() and r.stat().st_size > 0 for r in rutas)
+def _valid_cache_path(*paths: Path) -> bool:
+    return all(r.exists() and r.stat().st_size > 0 for r in paths)
 
 
 # ---------------------------------------------------------------------------
@@ -202,10 +202,10 @@ def _read_sentinel_band(
         return vrt.read(1)
 
 
-def _preparar_sentinel(
+def _prepare_sentinel(
     transform, width: int, height: int, bounds
 ) -> dict:
-    if _ruta_cache_valida(NDVI_FILE, NDMI_FILE, SENTINEL_META):
+    if _valid_cache_path(NDVI_FILE, NDMI_FILE, SENTINEL_META):
         return json.loads(SENTINEL_META.read_text(encoding="utf-8"))
 
     bbox = transform_bounds(
@@ -274,8 +274,8 @@ def _preparar_sentinel(
     ndmi = np.where(
         valid & (denom_ndmi > 0), (nir - swir) / denom_ndmi, np.nan
     )
-    _guardar_raster(NDVI_FILE, ndvi, transform)
-    _guardar_raster(NDMI_FILE, ndmi, transform)
+    _save_raster(NDVI_FILE, ndvi, transform)
+    _save_raster(NDMI_FILE, ndmi, transform)
 
     props = selected["properties"]
     dt = datetime.date.fromisoformat(str(props["datetime"])[:10])
@@ -298,14 +298,14 @@ def _preparar_sentinel(
 # ---------------------------------------------------------------------------
 
 
-def _leer_raster_a_rejilla(
-    ruta: Path,
+def _read_raster_to_grid(
+    path: Path,
     transform,
     width: int,
     height: int,
     resampling: Resampling,
 ) -> np.ndarray:
-    with rasterio.open(ruta) as src, WarpedVRT(
+    with rasterio.open(path) as src, WarpedVRT(
         src,
         crs=CRS_TARGET,
         transform=transform,
@@ -329,7 +329,7 @@ def _tri(dem: np.ndarray) -> np.ndarray:
     return np.sqrt(total).astype("float32")
 
 
-def _acumulacion_d8(dem: np.ndarray) -> np.ndarray:
+def _flow_accumulation_d8(dem: np.ndarray) -> np.ndarray:
     """D8 flow accumulation using a priority-flood depression fill."""
     h, w = dem.shape
     dem = dem.astype("float64")
@@ -404,35 +404,35 @@ def _acumulacion_d8(dem: np.ndarray) -> np.ndarray:
     return acc.reshape(h, w).astype("float32")
 
 
-def _preparar_terreno(
+def _prepare_terrain(
     transform,
     width: int,
     height: int,
 ) -> None:
-    if _ruta_cache_valida(
+    if _valid_cache_path(
         MDT_10M_FILE, TRI_FILE, ACC_FILE, ACC_LOG_FILE, VEG_FILE
     ):
         return
 
-    dem = _leer_raster_a_rejilla(
+    dem = _read_raster_to_grid(
         MDT_FILE, transform, width, height, Resampling.average
     ).astype("float64")
     if not np.isfinite(dem).all():
         dem = np.where(np.isfinite(dem), dem, np.nanmin(dem))
-    _guardar_raster(MDT_10M_FILE, dem, transform)
+    _save_raster(MDT_10M_FILE, dem, transform)
 
     tri = _tri(dem)
-    _guardar_raster(TRI_FILE, tri, transform)
+    _save_raster(TRI_FILE, tri, transform)
 
-    acc = _acumulacion_d8(dem)
-    _guardar_raster(ACC_FILE, acc, transform)
-    _guardar_raster(ACC_LOG_FILE, np.log10(np.maximum(acc, 1.0)), transform)
+    acc = _flow_accumulation_d8(dem)
+    _save_raster(ACC_FILE, acc, transform)
+    _save_raster(ACC_LOG_FILE, np.log10(np.maximum(acc, 1.0)), transform)
 
-    veg = _leer_raster_a_rejilla(
+    veg = _read_raster_to_grid(
         MDS_FILE, transform, width, height, Resampling.average
     )
     veg = np.where((veg >= 0) & (veg <= 60) & np.isfinite(veg), veg, np.nan)
-    _guardar_raster(VEG_FILE, veg, transform)
+    _save_raster(VEG_FILE, veg, transform)
 
 
 # ---------------------------------------------------------------------------
@@ -440,323 +440,323 @@ def _preparar_terreno(
 # ---------------------------------------------------------------------------
 
 
-def _limite_mup(mup: gpd.GeoDataFrame) -> cc.Geometria:
-    return cc.Geometria(
+def _mup_boundary(mup: gpd.GeoDataFrame) -> cc.Geometry:
+    return cc.Geometry(
         mup,
-        relleno="none",
-        borde="#6E2A0E",
-        borde_grosor=1.2,
-        opacidad=1.0,
-        etiqueta="Límite MUP Nº 132",
+        fill="none",
+        stroke="#6E2A0E",
+        stroke_width=1.2,
+        opacity=1.0,
+        label="Límite MUP Nº 132",
     )
 
 
-def _estudios(
+def _build_studies(
     mup: gpd.GeoDataFrame,
     meta: dict,
-) -> list[Estudio]:
+) -> list[Study]:
     fecha_es = meta["date_es"]
     fecha_corta = meta["date_short"]
     escena = meta["scene_id"]
     nubosidad = f"{meta['cloud_scene_pct']:.2f}".replace(".", ",")
-    limite = _limite_mup(mup)
-    datos_sentinel = (
-        cc.Dato("Superficie", "199,88 ha"),
-        cc.Dato("Fecha", fecha_corta),
-        cc.Dato("Sensor", "Sentinel-2 L2A"),
-        cc.Dato("Resolución", "10 m"),
+    limite = _mup_boundary(mup)
+    sentinel_data = (
+        cc.DataRow("Superficie", "199,88 ha"),
+        cc.DataRow("Fecha", fecha_corta),
+        cc.DataRow("Sensor", "Sentinel-2 L2A"),
+        cc.DataRow("Resolución", "10 m"),
     )
-    datos_hidro = (
-        cc.Dato("Superficie", "199,88 ha"),
-        cc.Dato("Fuente", "MDT 2 m"),
-        cc.Dato("Resolución", "10 m"),
-        cc.Dato("Ámbito", "MUP Nº 132"),
+    hydro_data = (
+        cc.DataRow("Superficie", "199,88 ha"),
+        cc.DataRow("Fuente", "MDT 2 m"),
+        cc.DataRow("Resolución", "10 m"),
+        cc.DataRow("Ámbito", "MUP Nº 132"),
     )
     return [
-        Estudio(
-            clave="localizacion",
-            titulo="Localización del MUP Nº 132",
-            subtitulo=(
+        Study(
+            key="localizacion",
+            title="Localización del MUP Nº 132",
+            subtitle=(
                 "Monte de Utilidad Pública Esparraguera · "
                 "Castellón · 199,88 ha"
             ),
-            leyenda=cc.Leyenda(
-                titulo="LOCALIZACIÓN",
-                entradas=[
-                    cc.Geometria(
+            legend=cc.Legend(
+                title="LOCALIZACIÓN",
+                entries=[
+                    cc.Geometry(
                         mup,
-                        relleno="#C8672F",
-                        borde="#6E2A0E",
-                        borde_grosor=1.4,
-                        opacidad=0.35,
-                        etiqueta="MUP Nº 132 · Esparraguera",
+                        fill="#C8672F",
+                        stroke="#6E2A0E",
+                        stroke_width=1.4,
+                        opacity=0.35,
+                        label="MUP Nº 132 · Esparraguera",
                     ),
-                    cc.TextoLeyenda("Superficie: 199,88 ha"),
+                    cc.LegendText("Superficie: 199,88 ha"),
                 ],
             ),
-            datos=(
-                cc.Dato("Superficie", "199,88 ha"),
-                cc.Dato("Provincia", "Castellón"),
-                cc.Dato("Código MUP", "UPES5220063"),
+            metadata=(
+                cc.DataRow("Superficie", "199,88 ha"),
+                cc.DataRow("Provincia", "Castellón"),
+                cc.DataRow("Código MUP", "UPES5220063"),
             ),
-            notas=(
+            notes=(
                 "Monte de Utilidad Pública Nº 132 del Catálogo de Montes "
                 "de Utilidad Pública de Castellón. Límite oficial del monte "
                 "(199,88 ha)."
             ),
-            fuente=(
+            source=(
                 "Catálogo de Montes de Utilidad Pública de Castellón · "
                 "Límite del monte"
             ),
-            codigo="EST-MUP132-LOC",
+            code="EST-MUP132-LOC",
         ),
-        Estudio(
-            clave="ndvi_agosto_2026",
-            titulo="NDVI del verano de 2026",
-            subtitulo=f"Sentinel-2 L2A · {fecha_es} · sin nubes",
-            leyenda=cc.Leyenda(
-                titulo="NDVI",
-                entradas=[
-                    cc.RasterRampa(
+        Study(
+            key="ndvi_agosto_2026",
+            title="NDVI del verano de 2026",
+            subtitle=f"Sentinel-2 L2A · {fecha_es} · sin nubes",
+            legend=cc.Legend(
+                title="NDVI",
+                entries=[
+                    cc.RasterRamp(
                         str(NDVI_FILE),
                         colormap="RdYlGn",
                         vmin=-0.1,
                         vmax=0.9,
-                        opacidad=0.78,
-                        etiqueta="NDVI (B08-B04)/(B08+B04)",
+                        opacity=0.78,
+                        label="NDVI (B08-B04)/(B08+B04)",
                     ),
                     limite,
                 ],
             ),
-            datos=datos_sentinel,
-            notas=(
+            metadata=sentinel_data,
+            notes=(
                 "NDVI (B08-B04)/(B08+B04) de Sentinel-2 L2A. Escena sin "
                 f"nubes del {fecha_es} (nubosidad {nubosidad} %)."
             ),
-            fuente=(
+            source=(
                 f"Copernicus Sentinel-2 L2A · Escena {escena} · "
                 "Procesado propio"
             ),
-            codigo="EST-MUP132-NDVI",
+            code="EST-MUP132-NDVI",
         ),
-        Estudio(
-            clave="ndmi_agosto_2026",
-            titulo="NDMI y déficit hídrico (verano de 2026)",
-            subtitulo=f"Sentinel-2 L2A · {fecha_es} · sin nubes",
-            leyenda=cc.Leyenda(
-                titulo="NDMI · DÉFICIT HÍDRICO",
-                entradas=[
-                    cc.RasterPaleta(
+        Study(
+            key="ndmi_agosto_2026",
+            title="NDMI y déficit hídrico (verano de 2026)",
+            subtitle=f"Sentinel-2 L2A · {fecha_es} · sin nubes",
+            legend=cc.Legend(
+                title="NDMI · DÉFICIT HÍDRICO",
+                entries=[
+                    cc.RasterPalette(
                         str(NDMI_FILE),
-                        clases=[
-                            cc.Clase(
-                                -1.0, -0.2, rango="< -0,20",
-                                etiqueta="Déficit alto", color="#B2182B",
+                        classes=[
+                            cc.LegendClass(
+                                -1.0, -0.2, range_label="< -0,20",
+                                label="Déficit alto", color="#B2182B",
                             ),
-                            cc.Clase(
-                                -0.2, -0.1, rango="-0,20 a -0,10",
-                                etiqueta="Déficit moderado", color="#EF6548",
+                            cc.LegendClass(
+                                -0.2, -0.1, range_label="-0,20 a -0,10",
+                                label="Déficit moderado", color="#EF6548",
                             ),
-                            cc.Clase(
-                                -0.1, 0.1, rango="-0,10 a 0,10",
-                                etiqueta="Déficit leve", color="#FDD49E",
+                            cc.LegendClass(
+                                -0.1, 0.1, range_label="-0,10 a 0,10",
+                                label="Déficit leve", color="#FDD49E",
                             ),
-                            cc.Clase(
-                                0.1, 2.0, rango="> 0,10",
-                                etiqueta="Sin déficit", color="#78C679",
+                            cc.LegendClass(
+                                0.1, 2.0, range_label="> 0,10",
+                                label="Sin déficit", color="#78C679",
                             ),
                         ],
-                        opacidad=0.80,
+                        opacity=0.80,
                     ),
                     limite,
                 ],
             ),
-            datos=datos_sentinel,
-            notas=(
+            metadata=sentinel_data,
+            notes=(
                 "NDMI (B08-B11)/(B08+B11). Las clases rojas y naranjas "
                 "señalan mayor déficit hídrico en la vegetación en agosto "
                 "de 2026."
             ),
-            fuente=(
+            source=(
                 f"Copernicus Sentinel-2 L2A · Escena {escena} · "
                 "Procesado propio"
             ),
-            codigo="EST-MUP132-NDMI",
+            code="EST-MUP132-NDMI",
         ),
-        Estudio(
-            clave="acumulacion_flujo",
-            titulo="Acumulación de flujo",
-            subtitulo=(
+        Study(
+            key="acumulacion_flujo",
+            title="Acumulación de flujo",
+            subtitle=(
                 "Análisis hidrológico D8 · MDT 10 m · "
                 "MUP Nº 132 Esparraguera"
             ),
-            leyenda=cc.Leyenda(
-                titulo="ACUMULACIÓN DE FLUJO",
-                entradas=[
-                    cc.RasterRampa(
+            legend=cc.Legend(
+                title="ACUMULACIÓN DE FLUJO",
+                entries=[
+                    cc.RasterRamp(
                         str(ACC_LOG_FILE),
                         colormap="PuBu",
                         vmin=0.0,
                         vmax=5.0,
-                        opacidad=0.80,
-                        etiqueta="log₁₀ acumulación (nº celdas)",
+                        opacity=0.80,
+                        label="log₁₀ acumulación (nº celdas)",
                     ),
                     limite,
                 ],
             ),
-            datos=datos_hidro,
-            notas=(
+            metadata=hydro_data,
+            notes=(
                 "Acumulación D8 sobre el MDT a 10 m. Valores en log₁₀ del "
                 "número de celdas que drenan hacia cada punto."
             ),
-            fuente="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
-            codigo="EST-MUP132-HID-01",
+            source="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
+            code="EST-MUP132-HID-01",
         ),
-        Estudio(
-            clave="tri",
-            titulo="Índice de rugosidad del terreno (TRI)",
-            subtitulo=(
+        Study(
+            key="tri",
+            title="Índice de rugosidad del terreno (TRI)",
+            subtitle=(
                 "Análisis hidrológico · MDT 10 m · "
                 "MUP Nº 132 Esparraguera"
             ),
-            leyenda=cc.Leyenda(
-                titulo="RUGOSIDAD (TRI)",
-                entradas=[
-                    cc.RasterRampa(
+            legend=cc.Legend(
+                title="RUGOSIDAD (TRI)",
+                entries=[
+                    cc.RasterRamp(
                         str(TRI_FILE),
                         colormap="YlOrBr",
                         vmin=0.0,
                         vmax=30.0,
-                        opacidad=0.78,
-                        etiqueta="TRI (Riley et al.)",
+                        opacity=0.78,
+                        label="TRI (Riley et al.)",
                     ),
                     limite,
                 ],
             ),
-            datos=datos_hidro,
-            notas=(
+            metadata=hydro_data,
+            notes=(
                 "TRI de Riley et al. con las ocho celdas vecinas del MDT a "
                 "10 m; valores altos indican mayor rugosidad del relieve."
             ),
-            fuente="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
-            codigo="EST-MUP132-HID-02",
+            source="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
+            code="EST-MUP132-HID-02",
         ),
-        Estudio(
-            clave="zonas_acumulacion",
-            titulo="Zonas de acumulación preferente",
-            subtitulo=(
+        Study(
+            key="zonas_acumulacion",
+            title="Zonas de acumulación preferente",
+            subtitle=(
                 "Corredores de escorrentía · MDT 10 m · "
                 "MUP Nº 132 Esparraguera"
             ),
-            leyenda=cc.Leyenda(
-                titulo="ZONAS DE ACUMULACIÓN",
-                entradas=[
-                    cc.RasterPaleta(
+            legend=cc.Legend(
+                title="ZONAS DE ACUMULACIÓN",
+                entries=[
+                    cc.RasterPalette(
                         str(ACC_FILE),
-                        clases=[
-                            cc.Clase(
-                                1, 100, rango="< 1 ha",
-                                etiqueta="Acumulación baja", color="#DEEBF7",
+                        classes=[
+                            cc.LegendClass(
+                                1, 100, range_label="< 1 ha",
+                                label="Acumulación baja", color="#DEEBF7",
                             ),
-                            cc.Clase(
-                                100, 1000, rango="1 - 10 ha",
-                                etiqueta="Acumulación media", color="#9ECAE1",
+                            cc.LegendClass(
+                                100, 1000, range_label="1 - 10 ha",
+                                label="Acumulación media", color="#9ECAE1",
                             ),
-                            cc.Clase(
-                                1000, 5000, rango="10 - 50 ha",
-                                etiqueta="Acumulación alta", color="#4292C6",
+                            cc.LegendClass(
+                                1000, 5000, range_label="10 - 50 ha",
+                                label="Acumulación alta", color="#4292C6",
                             ),
-                            cc.Clase(
-                                5000, math.inf, rango="> 50 ha",
-                                etiqueta="Corredor preferente",
+                            cc.LegendClass(
+                                5000, math.inf, range_label="> 50 ha",
+                                label="Corredor preferente",
                                 color="#08306B",
                             ),
                         ],
-                        opacidad=0.80,
+                        opacity=0.80,
                     ),
                     limite,
                 ],
             ),
-            datos=datos_hidro,
-            notas=(
+            metadata=hydro_data,
+            notes=(
                 "Clasificación D8 por superficie de aportación: baja "
                 "(< 1 ha), media (1-10 ha), alta (10-50 ha) y corredor "
                 "preferente (> 50 ha)."
             ),
-            fuente="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
-            codigo="EST-MUP132-HID-03",
+            source="MDT_esparraguera.tif (2 m, EPSG:25831) · Análisis propio",
+            code="EST-MUP132-HID-03",
         ),
-        Estudio(
-            clave="altura_vegetacion_2017",
-            titulo="Altura de la vegetación (2017)",
-            subtitulo="MDSnV 2017 · MUP Nº 132 Esparraguera",
-            leyenda=cc.Leyenda(
-                titulo="ALTURA DE LA VEGETACIÓN",
-                entradas=[
-                    cc.RasterRampa(
+        Study(
+            key="altura_vegetacion_2017",
+            title="Altura de la vegetación (2017)",
+            subtitle="MDSnV 2017 · MUP Nº 132 Esparraguera",
+            legend=cc.Legend(
+                title="ALTURA DE LA VEGETACIÓN",
+                entries=[
+                    cc.RasterRamp(
                         str(VEG_FILE),
                         colormap="YlGn",
                         vmin=0.0,
                         vmax=10.0,
-                        opacidad=0.78,
-                        etiqueta="Altura (m)",
+                        opacity=0.78,
+                        label="Altura (m)",
                     ),
                     limite,
                 ],
             ),
-            datos=(
-                cc.Dato("Superficie", "199,88 ha"),
-                cc.Dato("Año", "2017"),
-                cc.Dato("Fuente", "MDSnV"),
-                cc.Dato("Resolución", "10 m"),
+            metadata=(
+                cc.DataRow("Superficie", "199,88 ha"),
+                cc.DataRow("Año", "2017"),
+                cc.DataRow("Fuente", "MDSnV"),
+                cc.DataRow("Resolución", "10 m"),
             ),
-            notas=(
+            notes=(
                 "MDSnV 2017: altura de la vegetación en metros sobre el "
                 "terreno (resolución original 2,5 m; análisis a 10 m)."
             ),
-            fuente="MDSnV_esparraguera.tif (2017, EPSG:25831)",
-            codigo="EST-MUP132-VEG-2017",
+            source="MDSnV_esparraguera.tif (2017, EPSG:25831)",
+            code="EST-MUP132-VEG-2017",
         ),
     ]
 
 
-def _plano(
-    estudio: Estudio,
+def _build_map(
+    study: Study,
     template: str,
-    orientacion: str,
-    salida_pdf: Path,
-    salida_png: Path,
+    orientation: str,
+    output_pdf: Path,
+    output_png: Path,
 ) -> cc.CartoMap:
     return cc.CartoMap(
-        salida=str(salida_pdf),
-        salida_png=str(salida_png),
-        titulo=estudio.titulo,
-        subtitulo=estudio.subtitulo,
-        empresa="Estudio",
-        autor="Estudio · Cartografía Aplicada",
-        estilo=_estilo_estudio(),
-        leyenda=estudio.leyenda,
-        datos=list(estudio.datos),
-        notas=estudio.notas,
-        fuente_datos=estudio.fuente,
-        codigo_plano=estudio.codigo,
+        output=str(output_pdf),
+        output_png=str(output_png),
+        title=study.title,
+        subtitle=study.subtitle,
+        company="Estudio",
+        author="Estudio · Cartografía Aplicada",
+        style=_studio_style(),
+        legend=study.legend,
+        metadata=list(study.metadata),
+        notes=study.notes,
+        data_source=study.source,
+        drawing_code=study.code,
         version="1.0",
         logo=str(LOGO),
         layout=template,
-        formato="A4",
-        orientacion=orientacion,
-        capas_principales=None,
-        capas_situacion=None,
+        format="A4",
+        orientation=orientation,
+        main_layers=None,
+        locator_layers=None,
         cache_dir=str(EXAMPLES / ".cache"),
         crs=CRS_TARGET,
-        escala_situacion=8_000_000,
+        locator_scale=8_000_000,
         lang="ES",
         dpi=DPI,
     )
 
 
-def _indice(out: Path, estudios: list[Estudio], meta: dict) -> None:
-    lineas = [
+def _write_index(out: Path, studies: list[Study], meta: dict) -> None:
+    lines = [
         "# Suite Esparraguera · MUP Nº 132",
         "",
         "Mapas A4 en español con identidad Estudio en variantes normalizada "
@@ -765,9 +765,9 @@ def _indice(out: Path, estudios: list[Estudio], meta: dict) -> None:
         "## Estudios",
         "",
     ]
-    for estudio in estudios:
-        lineas.append(f"- **{estudio.clave}**: {estudio.titulo}")
-    lineas += [
+    for study in studies:
+        lines.append(f"- **{study.key}**: {study.title}")
+    lines += [
         "",
         "## Datos",
         "",
@@ -788,7 +788,7 @@ def _indice(out: Path, estudios: list[Estudio], meta: dict) -> None:
         "- `poster_vertical` (PDF + PNG)",
         "",
     ]
-    (out / "LEEME.md").write_text("\n".join(lineas), encoding="utf-8")
+    (out / "LEEME.md").write_text("\n".join(lines), encoding="utf-8")
 
 
 def main() -> None:
@@ -797,34 +797,34 @@ def main() -> None:
 
     mup = gpd.read_file(MUP_FILE).to_crs(CRS_TARGET)
     transform, width, height, bounds = _target_grid(mup)
-    sentinel_meta = _preparar_sentinel(transform, width, height, bounds)
-    _preparar_terreno(transform, width, height)
-    estudios = _estudios(mup, sentinel_meta)
+    sentinel_meta = _prepare_sentinel(transform, width, height, bounds)
+    _prepare_terrain(transform, width, height)
+    studies = _build_studies(mup, sentinel_meta)
 
     solo = sys.argv[1].strip().lower() if len(sys.argv) > 1 else None
-    claves = {e.clave for e in estudios}
-    if solo and solo not in claves:
-        print(f"Estudio desconocido: {solo}. Usa: {', '.join(sorted(claves))}")
+    keys = {e.key for e in studies}
+    if solo and solo not in keys:
+        print(f"Estudio desconocido: {solo}. Usa: {', '.join(sorted(keys))}")
         sys.exit(2)
 
     total = 0
-    for estudio in estudios:
-        if solo and estudio.clave != solo:
+    for study in studies:
+        if solo and study.key != solo:
             continue
-        carpeta = OUT / estudio.clave
-        carpeta.mkdir(parents=True, exist_ok=True)
-        for old in list(carpeta.glob("*.pdf")) + list(carpeta.glob("*.png")):
+        folder = OUT / study.key
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in list(folder.glob("*.pdf")) + list(folder.glob("*.png")):
             old.unlink()
-        for variante, template, orientacion in VARIANTS:
-            nombre = f"{estudio.clave}_{variante}"
-            pdf = carpeta / f"{nombre}.pdf"
-            png = carpeta / f"{nombre}.png"
-            plano = _plano(estudio, template, orientacion, pdf, png)
-            plano.generar()
+        for variant, template, orientation in VARIANTS:
+            name = f"{study.key}_{variant}"
+            pdf = folder / f"{name}.pdf"
+            png = folder / f"{name}.png"
+            map_obj = _build_map(study, template, orientation, pdf, png)
+            map_obj.generate()
             total += 1
             print(f"[{total:02d}/28] {pdf.relative_to(ROOT)} + .png")
 
-    _indice(OUT, estudios, sentinel_meta)
+    _write_index(OUT, studies, sentinel_meta)
     print(f"\nSuite generada en: {OUT} ({total} mapas)")
 
 

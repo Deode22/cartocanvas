@@ -50,200 +50,200 @@ def _typewriter_font() -> str:
     return "DejaVu Sans Mono"
 
 
-def _estilo_corporativo(typewriter: bool = False) -> cc.Estilo:
-    fuente = _typewriter_font() if typewriter else "DejaVu Sans"
-    return cc.Estilo(
-        color_corporativo="#BF935E",
-        color_texto="#2B2926",
-        color_muted="#6E655B",
-        color_linea="#E7DCCD",
-        color_grilla="#CDBFA9",
-        color_fondo="#FBF9F5",
-        color_marcador="#BF935E",
-        color_papel="#FFFFFF",
-        color_panel="#FFFFFF",
-        color_panel_suave="#F7F1E8",
-        color_acento="#BF935E",
-        fuente_titulos=fuente,
-        fuente_cuerpo=fuente,
-        sombra_placa=True,
-        estilo_titulo=cc.EstiloTitulo(
-            color_fondo="#BF935E",
-            opacidad_fondo=0.0,
-            color_texto="#BF935E",
-            color_subtitulo="#6E655B",
-            color_meta="#6E655B",
-            color_acento="#BF935E",
+def _corporate_style(typewriter: bool = False) -> cc.Style:
+    source = _typewriter_font() if typewriter else "DejaVu Sans"
+    return cc.Style(
+        corporate_color="#BF935E",
+        text_color="#2B2926",
+        muted_color="#6E655B",
+        line_color="#E7DCCD",
+        grid_color="#CDBFA9",
+        background_color="#FBF9F5",
+        marker_color="#BF935E",
+        paper_color="#FFFFFF",
+        panel_color="#FFFFFF",
+        soft_panel_color="#F7F1E8",
+        accent_color="#BF935E",
+        title_font=source,
+        body_font=source,
+        plate_shadow=True,
+        title_style=cc.TitleStyle(
+            background_color="#BF935E",
+            background_opacity=0.0,
+            text_color="#BF935E",
+            subtitle_color="#6E655B",
+            meta_color="#6E655B",
+            accent_color="#BF935E",
         ),
     )
 
 
-def _estilo_monocromo(typewriter: bool = True) -> cc.Estilo:
-    fuente = _typewriter_font() if typewriter else "DejaVu Sans"
-    return cc.Estilo(
-        color_corporativo="#000000",
-        color_texto="#1A1A1A",
-        color_muted="#555555",
-        color_linea="#C8C8C8",
-        color_grilla="#A0A0A0",
-        color_fondo="#F5F5F5",
-        color_marcador="#000000",
-        color_papel="#FFFFFF",
-        color_panel="#FFFFFF",
-        color_panel_suave="#F2F2F2",
-        color_acento="#000000",
-        fuente_titulos=fuente,
-        fuente_cuerpo=fuente,
-        sombra_placa=False,
-        estilo_titulo=cc.EstiloTitulo(
-            color_fondo="#000000",
-            opacidad_fondo=0.0,
-            color_texto="#111111",
-            color_subtitulo="#555555",
-            color_meta="#555555",
-            color_acento="#000000",
+def _monochrome_style(typewriter: bool = True) -> cc.Style:
+    source = _typewriter_font() if typewriter else "DejaVu Sans"
+    return cc.Style(
+        corporate_color="#000000",
+        text_color="#1A1A1A",
+        muted_color="#555555",
+        line_color="#C8C8C8",
+        grid_color="#A0A0A0",
+        background_color="#F5F5F5",
+        marker_color="#000000",
+        paper_color="#FFFFFF",
+        panel_color="#FFFFFF",
+        soft_panel_color="#F2F2F2",
+        accent_color="#000000",
+        title_font=source,
+        body_font=source,
+        plate_shadow=False,
+        title_style=cc.TitleStyle(
+            background_color="#000000",
+            background_opacity=0.0,
+            text_color="#111111",
+            subtitle_color="#555555",
+            meta_color="#555555",
+            accent_color="#000000",
         ),
     )
 
 
-def _limite_mup(mup: gpd.GeoDataFrame) -> cc.Geometria:
-    return cc.Geometria(
+def _mup_boundary(mup: gpd.GeoDataFrame) -> cc.Geometry:
+    return cc.Geometry(
         mup,
-        relleno="none",
-        borde="#6E2A0E",
-        borde_grosor=1.2,
-        opacidad=1.0,
-        etiqueta="MUP No. 132 boundary",
+        fill="none",
+        stroke="#6E2A0E",
+        stroke_width=1.2,
+        opacity=1.0,
+        label="MUP No. 132 boundary",
     )
 
 
-def _estudios(mup: gpd.GeoDataFrame) -> dict[str, base.Estudio]:
-    limite = _limite_mup(mup)
+def _build_studies(mup: gpd.GeoDataFrame) -> dict[str, base.Study]:
+    limite = _mup_boundary(mup)
     return {
-        "location": base.Estudio(
-            clave="location",
-            titulo="Location · MUP No. 132",
-            subtitulo=(
+        "location": base.Study(
+            key="location",
+            title="Location · MUP No. 132",
+            subtitle=(
                 "Esparraguera Public Forest · Castellón · 199.88 ha"
             ),
-            leyenda=cc.Leyenda(
-                titulo="LOCATION",
-                entradas=[
-                    cc.Geometria(
+            legend=cc.Legend(
+                title="LOCATION",
+                entries=[
+                    cc.Geometry(
                         mup,
-                        relleno="#C8672F",
-                        borde="#6E2A0E",
-                        borde_grosor=1.4,
-                        opacidad=0.35,
-                        etiqueta="MUP No. 132 · Esparraguera",
+                        fill="#C8672F",
+                        stroke="#6E2A0E",
+                        stroke_width=1.4,
+                        opacity=0.35,
+                        label="MUP No. 132 · Esparraguera",
                     ),
-                    cc.TextoLeyenda("Area: 199.88 ha"),
+                    cc.LegendText("Area: 199.88 ha"),
                 ],
             ),
-            datos=(
-                cc.Dato("Area", "199.88 ha"),
-                cc.Dato("Province", "Castellón"),
-                cc.Dato("Code", "UPES5220063"),
+            metadata=(
+                cc.DataRow("Area", "199.88 ha"),
+                cc.DataRow("Province", "Castellón"),
+                cc.DataRow("Code", "UPES5220063"),
             ),
-            notas=(
+            notes=(
                 "Public Utility Forest No. 132 in the Castellón Public "
                 "Utility Forest Catalogue. Official forest boundary "
                 "(199.88 ha)."
             ),
-            fuente=(
+            source=(
                 "Castellón Public Utility Forest Catalogue · "
                 "Forest boundary"
             ),
-            codigo="CC-MUP132-LOC",
+            code="CC-MUP132-LOC",
         ),
-        "tri": base.Estudio(
-            clave="tri",
-            titulo="Terrain Ruggedness Index (TRI)",
-            subtitulo=(
+        "tri": base.Study(
+            key="tri",
+            title="Terrain Ruggedness Index (TRI)",
+            subtitle=(
                 "Hydrological analysis · 10 m DEM · "
                 "MUP No. 132 Esparraguera"
             ),
-            leyenda=cc.Leyenda(
-                titulo="RUGGEDNESS (TRI)",
-                entradas=[
-                    cc.RasterRampa(
+            legend=cc.Legend(
+                title="RUGGEDNESS (TRI)",
+                entries=[
+                    cc.RasterRamp(
                         str(base.TRI_FILE),
                         colormap="YlOrBr",
                         vmin=0.0,
                         vmax=30.0,
-                        opacidad=0.78,
-                        etiqueta="TRI (Riley et al.)",
+                        opacity=0.78,
+                        label="TRI (Riley et al.)",
                     ),
                     limite,
                 ],
             ),
-            datos=(
-                cc.Dato("Area", "199.88 ha"),
-                cc.Dato("Source", "2 m DEM"),
-                cc.Dato("Resolution", "10 m"),
-                cc.Dato("Scope", "MUP No. 132"),
+            metadata=(
+                cc.DataRow("Area", "199.88 ha"),
+                cc.DataRow("Source", "2 m DEM"),
+                cc.DataRow("Resolution", "10 m"),
+                cc.DataRow("Scope", "MUP No. 132"),
             ),
-            notas=(
+            notes=(
                 "Terrain Ruggedness Index (TRI) of Riley et al. computed "
                 "from the 10 m DEM; higher values indicate more rugged "
                 "terrain."
             ),
-            fuente="MDT_esparraguera.tif (2 m, EPSG:25831) · Own analysis",
-            codigo="CC-MUP132-TRI",
+            source="MDT_esparraguera.tif (2 m, EPSG:25831) · Own analysis",
+            code="CC-MUP132-TRI",
         ),
-        "accumulation_zones": base.Estudio(
-            clave="accumulation_zones",
-            titulo="Preferential Accumulation Zones",
-            subtitulo=(
+        "accumulation_zones": base.Study(
+            key="accumulation_zones",
+            title="Preferential Accumulation Zones",
+            subtitle=(
                 "Runoff corridors · 10 m DEM · "
                 "MUP No. 132 Esparraguera"
             ),
-            leyenda=cc.Leyenda(
-                titulo="ACCUMULATION ZONES",
-                entradas=[
-                    cc.RasterPaleta(
+            legend=cc.Legend(
+                title="ACCUMULATION ZONES",
+                entries=[
+                    cc.RasterPalette(
                         str(base.ACC_FILE),
-                        clases=[
-                            cc.Clase(
-                                1, 100, rango="< 1 ha",
-                                etiqueta="Low accumulation",
+                        classes=[
+                            cc.LegendClass(
+                                1, 100, range_label="< 1 ha",
+                                label="Low accumulation",
                                 color="#DEEBF7",
                             ),
-                            cc.Clase(
-                                100, 1000, rango="1 - 10 ha",
-                                etiqueta="Medium accumulation",
+                            cc.LegendClass(
+                                100, 1000, range_label="1 - 10 ha",
+                                label="Medium accumulation",
                                 color="#9ECAE1",
                             ),
-                            cc.Clase(
-                                1000, 5000, rango="10 - 50 ha",
-                                etiqueta="High accumulation",
+                            cc.LegendClass(
+                                1000, 5000, range_label="10 - 50 ha",
+                                label="High accumulation",
                                 color="#4292C6",
                             ),
-                            cc.Clase(
+                            cc.LegendClass(
                                 5000, math.inf,
-                                rango="> 50 ha",
-                                etiqueta="Preferential corridor",
+                                range_label="> 50 ha",
+                                label="Preferential corridor",
                                 color="#08306B",
                             ),
                         ],
-                        opacidad=0.80,
+                        opacity=0.80,
                     ),
                     limite,
                 ],
             ),
-            datos=(
-                cc.Dato("Area", "199.88 ha"),
-                cc.Dato("Source", "2 m DEM"),
-                cc.Dato("Resolution", "10 m"),
-                cc.Dato("Scope", "MUP No. 132"),
+            metadata=(
+                cc.DataRow("Area", "199.88 ha"),
+                cc.DataRow("Source", "2 m DEM"),
+                cc.DataRow("Resolution", "10 m"),
+                cc.DataRow("Scope", "MUP No. 132"),
             ),
-            notas=(
+            notes=(
                 "D8 flow-accumulation classification by contributing "
                 "area: low (< 1 ha), medium (1-10 ha), high (10-50 ha) "
                 "and preferential corridors (> 50 ha)."
             ),
-            fuente="MDT_esparraguera.tif (2 m, EPSG:25831) · Own analysis",
-            codigo="CC-MUP132-ACC",
+            source="MDT_esparraguera.tif (2 m, EPSG:25831) · Own analysis",
+            code="CC-MUP132-ACC",
         ),
     }
 
@@ -313,54 +313,54 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     mup = gpd.read_file(base.MUP_FILE).to_crs(base.CRS_TARGET)
     transform, width, height, _bounds = base._target_grid(mup)
-    base._preparar_terreno(transform, width, height)
-    estudios = _estudios(mup)
+    base._prepare_terrain(transform, width, height)
+    studies = _build_studies(mup)
 
     propios = {case[0] for case in CASES}
-    for nombre in propios:
+    for name in propios:
         for ext in (".png", ".pdf"):
-            old = OUT / f"{nombre}{ext}"
+            old = OUT / f"{name}{ext}"
             if old.exists():
                 old.unlink()
 
     estilos = {
-        "mono": _estilo_monocromo(typewriter=True),
-        "color": _estilo_corporativo(typewriter=False),
-        "color_poster": _estilo_corporativo(typewriter=True),
+        "mono": _monochrome_style(typewriter=True),
+        "color": _corporate_style(typewriter=False),
+        "color_poster": _corporate_style(typewriter=True),
     }
-    for nombre, clave, layout, orientacion, estilo_clave in CASES:
-        estudio = estudios[clave]
-        png = OUT / f"{nombre}.png"
+    for name, key, layout, orientation, style_key in CASES:
+        study = studies[key]
+        png = OUT / f"{name}.png"
         with tempfile.TemporaryDirectory(prefix="cartocanvas_dist_") as tmp:
-            plano = cc.CartoMap(
-                salida=str(Path(tmp) / f"{nombre}.pdf"),
-                salida_png=str(png),
-                titulo=estudio.titulo,
-                subtitulo=estudio.subtitulo,
-                empresa="CartoCanvas",
-                autor="CartoCanvas",
-                aprobador="CartoCanvas",
-                tipo_documento="Cartographic plan",
-                estilo=estilos[estilo_clave],
-                leyenda=estudio.leyenda,
-                datos=list(estudio.datos),
-                notas=estudio.notas,
-                fuente_datos=estudio.fuente,
-                codigo_plano=estudio.codigo,
+            map_obj = cc.CartoMap(
+                output=str(Path(tmp) / f"{name}.pdf"),
+                output_png=str(png),
+                title=study.title,
+                subtitle=study.subtitle,
+                company="CartoCanvas",
+                author="CartoCanvas",
+                approver="CartoCanvas",
+                document_type="Cartographic plan",
+                style=estilos[style_key],
+                legend=study.legend,
+                metadata=list(study.metadata),
+                notes=study.notes,
+                data_source=study.source,
+                drawing_code=study.code,
                 version="1.0",
                 logo=str(LOGO),
                 layout=layout,
-                formato="A4",
-                orientacion=orientacion,
-                capas_principales=None,
-                capas_situacion=None,
+                format="A4",
+                orientation=orientation,
+                main_layers=None,
+                locator_layers=None,
                 cache_dir=str(EXAMPLES / ".cache"),
                 crs=base.CRS_TARGET,
-                escala_situacion=8_000_000,
+                locator_scale=8_000_000,
                 lang="EN",
                 dpi=DPI,
             )
-            plano.generar()
+            map_obj.generate()
         print(f"[OK] {png.relative_to(ROOT)}")
 
     print(f"\nProduct suite generated in: {OUT} ({len(CASES)} PNG)")

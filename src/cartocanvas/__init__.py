@@ -1,67 +1,74 @@
-"""CartoCanvas: generacion de planos cartograficos profesionales.
+"""CartoCanvas: professional cartographic map generation.
 
-Uso:
+Usage::
 
-    import cartocanvas
+    import cartocanvas as cc
 
-    plano = cartocanvas.CartoMap(
-        titulo="...", subtitulo="...", empresa="...",
-        leyenda=cartocanvas.Leyenda(titulo="...", entradas=[...]),
-        datos=[cartocanvas.Dato("Superficie", "")],
+    map_obj = cc.CartoMap(
+        title="...",
+        subtitle="...",
+        company="...",
+        legend=cc.Legend(title="...", entries=[...]),
+        metadata=[cc.DataRow("Area", "")],
     )
-    plano.generar()
+    map_obj.generate()
 """
 
 from ._version import __version__
-from .canvas import CartoMap, Dato
+from .canvas import CartoMap, DataRow
 from .exceptions import (
     CartoCanvasError,
     CRSError,
     GeometryError,
     LayerError,
     LayoutError,
+    NoValidDataError,
     RasterError,
-    SinDatosValidosError,
 )
-from .export import exportar
-from .i18n import formatear, formatear_entero, normalizar_idioma, traducir
-from .layers import CapaBase
+from .export import export_map
+from .i18n import (
+    format_integer,
+    format_text,
+    normalize_language,
+    translate,
+)
+from .layers import BaseLayer
 from .styles import (
-    Bloques,
-    Clase,
-    Estilo,
-    EstiloTitulo,
-    Geometria,
-    Leyenda,
-    RasterPaleta,
-    RasterRampa,
-    TextoLeyenda,
+    Blocks,
+    Geometry,
+    Legend,
+    LegendClass,
+    LegendText,
+    RasterPalette,
+    RasterRamp,
+    Style,
+    TitleStyle,
 )
 
 __all__ = [
-    "Bloques",
+    "BaseLayer",
+    "Blocks",
     "CRSError",
-    "CapaBase",
     "CartoCanvasError",
     "CartoMap",
-    "Clase",
-    "Dato",
-    "Estilo",
-    "EstiloTitulo",
-    "Geometria",
+    "DataRow",
+    "Geometry",
     "GeometryError",
     "LayerError",
     "LayoutError",
-    "Leyenda",
+    "Legend",
+    "LegendClass",
+    "LegendText",
+    "NoValidDataError",
     "RasterError",
-    "RasterPaleta",
-    "RasterRampa",
-    "SinDatosValidosError",
-    "TextoLeyenda",
+    "RasterPalette",
+    "RasterRamp",
+    "Style",
+    "TitleStyle",
     "__version__",
-    "exportar",
-    "formatear",
-    "formatear_entero",
-    "normalizar_idioma",
-    "traducir",
+    "export_map",
+    "format_integer",
+    "format_text",
+    "normalize_language",
+    "translate",
 ]

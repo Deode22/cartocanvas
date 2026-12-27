@@ -21,27 +21,27 @@ from matplotlib.colors import to_rgba
 from matplotlib.patches import Polygon, Rectangle
 
 from .defaults import (
-    ANCHO_MAX_BARRA_MM,
     BORDER_PT,
-    CABECERA_MM,
+    HEADER_MM,
+    MAX_SCALE_BAR_WIDTH_MM,
     PANEL_PADDING_MM,
     PANEL_RULE_PT,
-    TRAMO_OBJETIVO_SEG_MM,
+    TARGET_SEGMENT_MM,
     TYPE_PANEL_PT,
 )
-from .estilos import ESTILOS, FORMATO_POR_DEFECTO
+from .estilos import DEFAULT_FORMAT, LAYOUT_STYLES
 from .exceptions import LayoutError
-from .i18n import formatear_entero
+from .i18n import format_integer
 from .metrics import (
-    TextoAjustado as TextoAjustado,
+    FittedText as FittedText,
 )
 from .metrics import (
-    ajustar_texto as ajustar_texto,
+    fit_text as fit_text,
 )
 from .metrics import (
-    ancho_texto_mm as ancho_texto_mm,
+    text_width_mm as text_width_mm,
 )
-from .styles import Estilo
+from .styles import Style
 
 _TRAMOS_REDONDOS = sorted(
     f * 10**k for k in range(10) for f in (1, 2, 5)
@@ -51,7 +51,7 @@ _TRAMOS_REDONDOS = sorted(
 _HUECO_ETIQUETA_MM = 0.9
 
 
-def _modo_etiquetas_escala(
+def _scale_bar_label_mode(
     seg: int,
     seg_mm: float,
     factor: float,
@@ -64,18 +64,18 @@ def _modo_etiquetas_escala(
     label is right-aligned and carries the unit (``m``), so its full width is
     measured from the end of the bar rather than centred on the tick.
     """
-    from .metrics import ancho_texto_mm
+    from .metrics import text_width_mm
 
     tam = 5.5 * factor
     gap = _HUECO_ETIQUETA_MM * factor
 
-    def ancho(indice: int) -> float:
-        texto = formatear_entero(indice * seg, lang)
-        if indice == 4:
-            texto += " m"
-        return ancho_texto_mm(texto, tam, "DejaVu Sans")
+    def label_width(index: int) -> float:
+        text = format_integer(index * seg, lang)
+        if index == 4:
+            text += " m"
+        return text_width_mm(text, tam, "DejaVu Sans")
 
-    w = {i: ancho(i) for i in range(5)}
+    w = {i: label_width(i) for i in range(5)}
     # Last tick is right-aligned: its centre is w[4]/2 closer to the previous
     # tick, so the previous centred label needs w[3]/2 + w[4] + gap of room.
     if all(
@@ -92,7 +92,7 @@ def _modo_etiquetas_escala(
     return None
 
 
-def _layout(fig) -> Layout:
+def _get_layout(fig) -> Layout:
     layout = getattr(fig, "cc_layout", None)
     if layout is None:
         raise LayoutError("El layout no se ha fijado en la figura (fig.cc_layout)")
@@ -109,19 +109,19 @@ def _layout(fig) -> Layout:
 # ---------------------------------------------------------------------------
 
 
-def _validar_layout(datos: dict) -> None:
+def _validate_layout(metadata: dict) -> None:
     """Valida la estructura minima de un layout JSON.
 
     Las zonas obligatorias de un plano (``mapa_principal`` y un ``cajetin`` con
     filas) deben existir, los tamaños deben ser positivos y ninguna zona puede
     salirse de la pagina.  Cualquier fallo se reporta como ``LayoutError``.
     """
-    if not isinstance(datos, dict):
+    if not isinstance(metadata, dict):
         raise LayoutError("El layout debe ser un diccionario JSON")
-    for clave in ("formato", "orientacion", "pagina_mm", "zonas"):
-        if clave not in datos:
-            raise LayoutError(f"El layout no define '{clave}'")
-    pagina = datos["pagina_mm"]
+    for key in ("formato", "orientacion", "pagina_mm", "zonas"):
+        if key not in metadata:
+            raise LayoutError(f"El layout no define '{key}'")
+    pagina = metadata["pagina_mm"]
     if (
         not isinstance(pagina, (list, tuple))
         or len(pagina) != 2
@@ -131,47 +131,47 @@ def _validar_layout(datos: dict) -> None:
     ):
         raise LayoutError("'pagina_mm' debe ser [ancho, alto] positivos")
     pw, ph = float(pagina[0]), float(pagina[1])
-    zonas = datos["zonas"]
-    if not isinstance(zonas, dict) or not zonas:
+    zones = metadata["zonas"]
+    if not isinstance(zones, dict) or not zones:
         raise LayoutError("El layout necesita al menos una zona")
-    if "mapa_principal" not in zonas:
+    if "mapa_principal" not in zones:
         raise LayoutError("El layout no define la zona 'mapa_principal'")
-    cajetin = zonas.get("cajetin")
-    if cajetin is None:
+    title_block = zones.get("cajetin")
+    if title_block is None:
         raise LayoutError("El layout no define el 'cajetin'")
-    if not isinstance(cajetin.get("filas"), list) or not cajetin["filas"]:
+    if not isinstance(title_block.get("filas"), list) or not title_block["filas"]:
         raise LayoutError("El 'cajetin' necesita al menos una fila")
 
-    def _validar_zona(z: dict, nombre: str) -> None:
+    def _validate_zone(z: dict, name: str) -> None:
         if not isinstance(z, dict) or "x" not in z or "w" not in z:
-            raise LayoutError(f"La zona '{nombre}' debe tener x/w")
+            raise LayoutError(f"La zona '{name}' debe tener x/w")
         for k in ("x", "w"):
             if not isinstance(z[k], (int, float)):
-                raise LayoutError(f"La zona '{nombre}.{k}' debe ser numerica")
+                raise LayoutError(f"La zona '{name}.{k}' debe ser numerica")
         if z["w"] <= 0:
-            raise LayoutError(f"La zona '{nombre}' tiene dimension negativa")
+            raise LayoutError(f"La zona '{name}' tiene dimension negativa")
         # El cajetin usa top/bottom; el resto usa y/h.
-        if nombre == "cajetin" or ("top" in z and "bottom" in z):
+        if name == "cajetin" or ("top" in z and "bottom" in z):
             if "top" not in z or "bottom" not in z:
                 raise LayoutError(
-                    f"La zona '{nombre}' (cajetin) necesita top/bottom"
+                    f"La zona '{name}' (cajetin) necesita top/bottom"
                 )
             if not isinstance(z["top"], (int, float)) or not isinstance(
                 z["bottom"], (int, float)
             ):
-                raise LayoutError(f"La zona '{nombre}.top/bottom' no numericas")
+                raise LayoutError(f"La zona '{name}.top/bottom' no numericas")
             x0, y0, x1, y1 = z["x"], z["bottom"], z["x"] + z["w"], z["top"]
         else:
             if "y" not in z or "h" not in z:
-                raise LayoutError(f"La zona '{nombre}' debe tener y/h")
+                raise LayoutError(f"La zona '{name}' debe tener y/h")
             for k in ("y", "h"):
                 if not isinstance(z[k], (int, float)):
                     raise LayoutError(
-                        f"La zona '{nombre}.{k}' debe ser numerica"
+                        f"La zona '{name}.{k}' debe ser numerica"
                     )
             if z["h"] <= 0:
                 raise LayoutError(
-                    f"La zona '{nombre}' tiene dimension negativa"
+                    f"La zona '{name}' tiene dimension negativa"
                 )
             x0, y0, x1, y1 = z["x"], z["y"], z["x"] + z["w"], z["y"] + z["h"]
         if (
@@ -181,21 +181,21 @@ def _validar_layout(datos: dict) -> None:
             or y1 > ph + 1e-6
         ):
             raise LayoutError(
-                f"La zona '{nombre}' se sale de la pagina ({pw} x {ph})"
+                f"La zona '{name}' se sale de la pagina ({pw} x {ph})"
             )
 
-    for nombre, z in zonas.items():
+    for name, z in zones.items():
         if isinstance(z, dict) and "x" in z:
-            _validar_zona(z, nombre)
-    for fila in cajetin["filas"]:
-        if not isinstance(fila, dict) or "id" not in fila:
+            _validate_zone(z, name)
+    for row in title_block["filas"]:
+        if not isinstance(row, dict) or "id" not in row:
             raise LayoutError("Cada fila del cajetin necesita un 'id'")
-        h_spec = fila.get("h", "auto")
+        h_spec = row.get("h", "auto")
         if h_spec not in ("auto", "restante") and (
             not isinstance(h_spec, (int, float)) or h_spec <= 0
         ):
             raise LayoutError(
-                f"La fila '{fila['id']}' tiene una altura 'h' invalida: "
+                f"La fila '{row['id']}' tiene una altura 'h' invalida: "
                 f"{h_spec!r}"
             )
 
@@ -207,24 +207,24 @@ def _validar_layout(datos: dict) -> None:
 
 @dataclass
 class Layout:
-    formato: str
-    orientacion: str
-    pagina_mm: tuple[float, float]
-    margen: float
-    zonas: dict = field(default_factory=dict)
-    plantilla: str = ""
+    format: str
+    orientation: str
+    page_mm: tuple[float, float]
+    margin: float
+    zones: dict = field(default_factory=dict)
+    template: str = ""
     iso: dict = field(default_factory=dict)
 
     @property
     def page_w(self) -> float:
-        return self.pagina_mm[0]
+        return self.page_mm[0]
 
     @property
     def page_h(self) -> float:
-        return self.pagina_mm[1]
+        return self.page_mm[1]
 
     @property
-    def factor_tipografico(self) -> float:
+    def typography_factor(self) -> float:
         """Typography and ornament scale relative to A4.
 
         A3 contains twice the area of A4, so a pure area ratio would give
@@ -237,28 +237,28 @@ class Layout:
 
     def pt(self, value: float) -> float:
         """Scale a point size or stroke width by the typographic factor."""
-        return value * self.factor_tipografico
+        return value * self.typography_factor
 
     def mm(self, value: float) -> float:
         """Scale a millimetre ornament size by the typographic factor."""
-        return value * self.factor_tipografico
+        return value * self.typography_factor
 
     @property
-    def cabecera_mm(self) -> float:
+    def header_mm(self) -> float:
         """Height of a panel header in mm, scaled for the page format."""
-        return self.mm(CABECERA_MM)
+        return self.mm(HEADER_MM)
 
     @classmethod
-    def cargar(
+    def load(
         cls,
-        nombre: str,
-        formato: str | None = None,
+        name: str,
+        format: str | None = None,
         *,
-        orientacion: str | None = None,
-        bloques: object = None,
-        contenido: dict | None = None,
-        panel_pos: str | None = "right",
-        margen_encuadernacion: float = 0.0,
+        orientation: str | None = None,
+        blocks: object = None,
+        content: dict | None = None,
+        panel_position: str | None = "right",
+        binding_margin: float = 0.0,
         iso_norm: bool = False,
     ) -> Layout:
         """Load a built-in family template or an editable JSON layout.
@@ -270,17 +270,17 @@ class Layout:
         also available directly by template name. JSON layouts remain exact,
         format-specific sheets for backwards compatibility.
         """
-        from .templates import es_plantilla
+        from .templates import is_template
 
-        if nombre in ESTILOS or es_plantilla(nombre):
-            return cls.desde_estilo(
-                nombre,
-                formato,
-                orientacion=orientacion,
-                bloques=bloques,
-                contenido=contenido,
-                panel_pos=panel_pos,
-                margen_encuadernacion=margen_encuadernacion,
+        if name in LAYOUT_STYLES or is_template(name):
+            return cls.from_style(
+                name,
+                format,
+                orientation=orientation,
+                blocks=blocks,
+                content=content,
+                panel_position=panel_position,
+                binding_margin=binding_margin,
                 iso_norm=iso_norm,
             )
         if iso_norm:
@@ -289,89 +289,89 @@ class Layout:
                 "normalized o iso-norm."
             )
         ruta = os.path.join(
-            os.path.dirname(__file__), "assets", "layouts", f"{nombre}.json"
+            os.path.dirname(__file__), "assets", "layouts", f"{name}.json"
         )
         if not os.path.exists(ruta):
-            raise LayoutError(f"Layout '{nombre}' no encontrado en {ruta}")
+            raise LayoutError(f"Layout '{name}' no encontrado en {ruta}")
         with open(ruta, encoding="utf-8") as fh:
-            datos = json.load(fh)
-        _validar_layout(datos)
-        formato_json = str(datos["formato"]).upper()
-        if formato is not None and str(formato).upper() != formato_json:
+            metadata = json.load(fh)
+        _validate_layout(metadata)
+        formato_json = str(metadata["formato"]).upper()
+        if format is not None and str(format).upper() != formato_json:
             raise LayoutError(
-                f"El layout '{nombre}' es para formato {formato_json}, no "
-                f"{str(formato).upper()}. Usa un layout {str(formato).upper()} "
+                f"El layout '{name}' es para formato {formato_json}, no "
+                f"{str(format).upper()}. Usa un layout {str(format).upper()} "
                 "o un estilo (default/normalized/poster) para escalar."
             )
-        if orientacion is not None:
-            from .templates import normalizar_orientacion
+        if orientation is not None:
+            from .templates import normalize_orientation
 
-            pedida = normalizar_orientacion(orientacion)
-            if pedida != datos["orientacion"]:
+            pedida = normalize_orientation(orientation)
+            if pedida != metadata["orientacion"]:
                 raise LayoutError(
-                    f"El layout '{nombre}' es {datos['orientacion']}; usa los "
+                    f"El layout '{name}' es {metadata['orientacion']}; usa los "
                     "estilos default/normalized/poster para cambiar de "
                     "orientacion."
                 )
         return cls(
-            formato=formato_json,
-            orientacion=datos["orientacion"],
-            pagina_mm=tuple(datos["pagina_mm"]),
-            margen=datos.get("margen", 7.0),
-            zonas=datos.get("zonas", {}),
-            plantilla=nombre,
-            iso=datos.get("iso", {}),
+            format=formato_json,
+            orientation=metadata["orientacion"],
+            page_mm=tuple(metadata["pagina_mm"]),
+            margin=metadata.get("margen", 7.0),
+            zones=metadata.get("zonas", {}),
+            template=name,
+            iso=metadata.get("iso", {}),
         )
 
     @classmethod
-    def desde_estilo(
+    def from_style(
         cls,
-        nombre: str,
-        formato: str | None = None,
+        name: str,
+        format: str | None = None,
         *,
-        orientacion: str | None = None,
-        bloques: object = None,
-        contenido: dict | None = None,
-        panel_pos: str | None = "right",
-        margen_encuadernacion: float = 0.0,
+        orientation: str | None = None,
+        blocks: object = None,
+        content: dict | None = None,
+        panel_position: str | None = "right",
+        binding_margin: float = 0.0,
         iso_norm: bool = False,
     ) -> Layout:
         from .templates import build_layout
 
-        datos = build_layout(
-            nombre,
-            formato or FORMATO_POR_DEFECTO,
-            orientacion=orientacion,
-            bloques=bloques,
-            contenido=contenido,
-            panel_pos=panel_pos,
-            margen_encuadernacion=margen_encuadernacion,
+        metadata = build_layout(
+            name,
+            format or DEFAULT_FORMAT,
+            orientation=orientation,
+            blocks=blocks,
+            content=content,
+            panel_position=panel_position,
+            binding_margin=binding_margin,
             iso_norm=iso_norm,
         )
         return cls(
-            formato=datos["formato"],
-            orientacion=datos["orientacion"],
-            pagina_mm=tuple(datos["pagina_mm"]),
-            margen=datos["margen"],
-            zonas=datos["zonas"],
-            plantilla=datos.get("plantilla", nombre),
-            iso=datos.get("iso", {}),
+            format=metadata["formato"],
+            orientation=metadata["orientacion"],
+            page_mm=tuple(metadata["pagina_mm"]),
+            margin=metadata["margen"],
+            zones=metadata["zonas"],
+            template=metadata.get("plantilla", name),
+            iso=metadata.get("iso", {}),
         )
 
-    def zona_mm(self, nombre: str) -> tuple[float, float, float, float]:
+    def zone_mm(self, name: str) -> tuple[float, float, float, float]:
         """Devuelve (x0, y0, x1, y1) en mm para una zona simple."""
-        z = self.zonas.get(nombre)
+        z = self.zones.get(name)
         if not z:
-            raise LayoutError(f"Zona '{nombre}' no existe en el layout")
+            raise LayoutError(f"Zona '{name}' no existe en el layout")
         return (z["x"], z["y"], z["x"] + z["w"], z["y"] + z["h"])
 
-    def cajetin(self) -> dict:
-        c = self.zonas.get("cajetin")
+    def title_block(self) -> dict:
+        c = self.zones.get("cajetin")
         if not c:
             raise LayoutError("El layout no define el cajetin")
         return c
 
-    def resolver_cajetin(self, alturas: dict[str, float]) -> dict[str, dict]:
+    def resolve_title_block(self, heights: dict[str, float]) -> dict[str, dict]:
         """Coloca las filas del cajetin en mm.
 
         Cada fila puede sobrescribir ``x``/``w`` (por defecto los del cajetin)
@@ -386,7 +386,7 @@ class Layout:
         otra fila ya colocada. ``alturas`` aporta la altura en mm de las filas
         ``"auto"``.
         """
-        c = self.cajetin()
+        c = self.title_block()
         x0, w = c["x"], c["w"]
         top = c["top"]
         bottom = c["bottom"]
@@ -396,37 +396,37 @@ class Layout:
         pendientes: list[tuple[dict, str]] = []
         pendientes_igual: list[dict] = []
 
-        def _caja(fila, y_bottom, y_top) -> dict:
-            return self._fila(
-                fila, fila.get("x", x0), fila.get("w", w), y_bottom, y_top
+        def _box(row, y_bottom, y_top) -> dict:
+            return self._row(
+                row, row.get("x", x0), row.get("w", w), y_bottom, y_top
             )
 
-        for fila in c["filas"]:
-            rid = fila["id"]
-            if "misma_altura" in fila:
-                pendientes_igual.append(fila)
+        for row in c["filas"]:
+            rid = row["id"]
+            if "misma_altura" in row:
+                pendientes_igual.append(row)
                 continue
-            if "y0" in fila and "y1" in fila:
-                colocadas[rid] = self._fila(
-                    fila, fila.get("x", x0), fila.get("w", w),
-                    fila["y0"], fila["y1"],
+            if "y0" in row and "y1" in row:
+                colocadas[rid] = self._row(
+                    row, row.get("x", x0), row.get("w", w),
+                    row["y0"], row["y1"],
                 )
                 continue
-            col = fila.get("columna", "")
+            col = row.get("columna", "")
             cursor_top, cursor_bottom = cursores.get(
                 col, [top, bottom]
             )
-            h_spec = fila.get("h", "auto")
+            h_spec = row.get("h", "auto")
             if h_spec == "restante":
-                pendientes.append((fila, col))
+                pendientes.append((row, col))
                 continue
             if h_spec == "auto":
-                if rid not in alturas:
+                if rid not in heights:
                     raise LayoutError(f"Fila '{rid}' necesita altura automatica")
-                h = alturas[rid]
+                h = heights[rid]
             else:
                 h = float(h_spec)
-            if fila.get("ancla") == "bottom":
+            if row.get("ancla") == "bottom":
                 y_bottom = cursor_bottom
                 y_top = y_bottom + h
                 cursor_bottom = y_top + gap
@@ -435,47 +435,47 @@ class Layout:
                 y_bottom = y_top - h
                 cursor_top = y_bottom - gap
             cursores[col] = [cursor_top, cursor_bottom]
-            colocadas[rid] = _caja(fila, y_bottom, y_top)
+            colocadas[rid] = _box(row, y_bottom, y_top)
 
-        for fila, col in pendientes:
-            rid = fila["id"]
+        for row, col in pendientes:
+            rid = row["id"]
             cursor_top, cursor_bottom = cursores.get(col, [top, bottom])
             h = cursor_top - cursor_bottom
             if h < 1:
                 raise LayoutError(
                     f"No queda espacio para la fila '{rid}' del cajetin"
                 )
-            colocadas[rid] = _caja(fila, cursor_bottom, cursor_top)
+            colocadas[rid] = _box(row, cursor_bottom, cursor_top)
 
-        for fila in pendientes_igual:
-            rid = fila["id"]
-            ref = colocadas.get(fila["misma_altura"])
+        for row in pendientes_igual:
+            rid = row["id"]
+            ref = colocadas.get(row["misma_altura"])
             if ref is None:
                 raise LayoutError(
                     f"Fila '{rid}' referencia una fila desconocida: "
-                    f"'{fila['misma_altura']}'"
+                    f"'{row['misma_altura']}'"
                 )
-            colocadas[rid] = self._fila(
-                fila, fila.get("x", x0), fila.get("w", w),
+            colocadas[rid] = self._row(
+                row, row.get("x", x0), row.get("w", w),
                 ref["y0"], ref["y1"],
             )
         return colocadas
 
     @staticmethod
-    def _fila(fila: dict, x0: float, w: float, y0: float, y1: float) -> dict:
+    def _row(row: dict, x0: float, w: float, y0: float, y1: float) -> dict:
         return {
-            "id": fila["id"],
+            "id": row["id"],
             "x0": x0,
             "x1": x0 + w,
             "y0": y0,
             "y1": y1,
             "w": w,
             "h": y1 - y0,
-            "titulo": fila.get("titulo"),
-            "borde": fila.get("borde", True),
-            "fondo": fila.get("fondo", False),
-            "sombra": fila.get("sombra", False),
-            "extra": fila.get("extra", {}),
+            "titulo": row.get("titulo"),
+            "borde": row.get("borde", True),
+            "fondo": row.get("fondo", False),
+            "sombra": row.get("sombra", False),
+            "extra": row.get("extra", {}),
         }
 
     def fig_axes(self, fig, x0: float, y0: float, x1: float, y1: float):
@@ -495,7 +495,7 @@ class Layout:
 # ---------------------------------------------------------------------------
 
 
-def texto_fig(
+def figure_text(
     fig,
     x_mm: float,
     y_mm: float,
@@ -508,7 +508,7 @@ def texto_fig(
     va: str = "center",
     family: str | None = None,
 ):
-    layout = _layout(fig)
+    layout = _get_layout(fig)
     return fig.text(
         x_mm / layout.page_w,
         y_mm / layout.page_h,
@@ -522,7 +522,7 @@ def texto_fig(
     )
 
 
-def rect_fig(
+def figure_rect(
     fig,
     x0: float,
     y0: float,
@@ -534,7 +534,7 @@ def rect_fig(
     lw: float = 0.8,
     zorder: float = 5,
 ):
-    layout = _layout(fig)
+    layout = _get_layout(fig)
     fig.patches.append(
         Rectangle(
             (x0 / layout.page_w, y0 / layout.page_h),
@@ -549,7 +549,7 @@ def rect_fig(
     )
 
 
-def swatch_fig(
+def figure_swatch(
     fig,
     x_mm: float,
     y_mm: float,
@@ -562,7 +562,7 @@ def swatch_fig(
     zorder: int = 5,
 ):
     """Mantenido por compatibilidad; dibuja un rectangulo relleno en mm."""
-    layout = _layout(fig)
+    layout = _get_layout(fig)
     fig.patches.append(
         Rectangle(
             (x_mm / layout.page_w, y_mm / layout.page_h),
@@ -582,45 +582,45 @@ def swatch_fig(
 # ---------------------------------------------------------------------------
 
 
-def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
+def new_box(fig, layout: Layout, zone: dict, *, style: Style):
     """Create a millimetre axes for a cartouche row.
 
     Panels are quiet cards: ``Estilo.color_panel`` background, soft hairline
     border, a tinted header strip with a slim accent tab and uppercase bold
     section type. ``fondo``/``borde``/``sombra`` remain optional.
     """
-    ax = layout.fig_axes(fig, zona["x0"], zona["y0"], zona["x1"], zona["y1"])
+    ax = layout.fig_axes(fig, zone["x0"], zone["y0"], zone["x1"], zone["y1"])
     ax.axis("off")
     ax.set_zorder(2)
     ax.patch.set_visible(False)
-    ax.set_xlim(0, zona["w"])
-    ax.set_ylim(0, zona["h"])
-    ancho, alto = zona["w"], zona["h"]
+    ax.set_xlim(0, zone["w"])
+    ax.set_ylim(0, zone["h"])
+    ancho, alto = zone["w"], zone["h"]
 
-    cajetin = layout.zonas.get("cajetin") or {}
-    estilo_panel = cajetin.get("estilo_panel", "tecnico")
+    title_block = layout.zones.get("cajetin") or {}
+    estilo_panel = title_block.get("estilo_panel", "tecnico")
     es_iso = estilo_panel == "iso"
 
-    if zona.get("sombra"):
+    if zone.get("sombra"):
         offset = layout.mm(1.2)
         ax.add_patch(
             Rectangle(
                 (offset, -offset), ancho, alto,
-                fc=estilo.color_texto, alpha=0.16, ec="none",
+                fc=style.text_color, alpha=0.16, ec="none",
                 clip_on=False, zorder=-8,
             )
         )
-    if zona.get("fondo"):
+    if zone.get("fondo"):
         ax.add_patch(
-            Rectangle((0, 0), ancho, alto, fc=estilo.color_panel,
+            Rectangle((0, 0), ancho, alto, fc=style.panel_color,
                       ec="none", clip_on=False, zorder=-6)
         )
-    if zona.get("borde", True):
+    if zone.get("borde", True):
         ax.add_patch(
             Rectangle(
                 (0, 0), ancho, alto, fill=False,
                 ec=to_rgba(
-                    estilo.color_texto, 0.55 if es_iso else 0.16
+                    style.text_color, 0.55 if es_iso else 0.16
                 ),
                 lw=layout.pt(
                     (BORDER_PT * 1.20) if es_iso else (BORDER_PT * 0.85)
@@ -629,8 +629,8 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
             )
         )
 
-    if zona.get("titulo") and alto > 0:
-        alto_cab = min(layout.cabecera_mm, alto)
+    if zone.get("titulo") and alto > 0:
+        alto_cab = min(layout.header_mm, alto)
         pad = layout.mm(PANEL_PADDING_MM)
         tint = 0.0 if es_iso else (
             0.095 if estilo_panel == "comercial" else (
@@ -641,15 +641,15 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
             ax.add_patch(
                 Rectangle(
                     (0, alto - alto_cab), ancho, alto_cab,
-                    fc=to_rgba(estilo.color_corporativo, tint),
+                    fc=to_rgba(style.corporate_color, tint),
                     ec="none", clip_on=False, zorder=1,
                 )
             )
         tab_w = min(layout.mm(1.15), ancho * 0.12)
         tab_color = (
-            estilo.color_acento
+            style.accent_color
             if estilo_panel in ("editorial", "comercial")
-            else estilo.color_corporativo
+            else style.corporate_color
         )
         if not es_iso:
             ax.add_patch(
@@ -663,8 +663,8 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
         ax.plot(
             [0, ancho], [alto - alto_cab, alto - alto_cab],
             color=(
-                estilo.color_texto if es_iso
-                else estilo.color_corporativo
+                style.text_color if es_iso
+                else style.corporate_color
             ),
             lw=layout.pt(
                 0.45 if es_iso
@@ -675,31 +675,31 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
             solid_capstyle="butt", clip_on=False, zorder=2,
         )
         text_x = pad + tab_w + (0.0 if es_iso else layout.mm(0.8))
-        texto = ajustar_texto(
-            str(zona["titulo"]).upper(),
+        text = fit_text(
+            str(zone["titulo"]).upper(),
             max(1.0, ancho - text_x - pad),
             layout.pt(TYPE_PANEL_PT),
-            estilo.fuente_titulos,
+            style.title_font,
             weight="bold",
             min_size=layout.pt(4.2),
         )
         ax.text(
             text_x,
             alto - alto_cab / 2,
-            str(texto),
+            str(text),
             ha="left",
             va="center",
-            fontsize=texto.size,
+            fontsize=text.size,
             fontweight="bold",
-            color=estilo.color_texto if es_iso else estilo.color_corporativo,
-            family=estilo.fuente_titulos,
+            color=style.text_color if es_iso else style.corporate_color,
+            family=style.title_font,
             clip_on=True,
             zorder=3,
         )
     return ax
 
 
-def flecha_norte(
+def north_arrow(
     ax,
     x: float,
     y: float,
@@ -734,14 +734,14 @@ def flecha_norte(
     )
 
 
-def _geometria_barra_escala(
-    escala: int,
-    ancho_max_mm: float,
+def _scale_bar_geometry(
+    scale: int,
+    max_width_mm: float,
     factor: float,
     lang: str,
 ) -> tuple[float, float, str]:
     """Return ``(segmento_m, segmento_mm, modo_etiquetas)`` for a scale bar."""
-    objetivo = TRAMO_OBJETIVO_SEG_MM * factor / 1000 * escala
+    objetivo = TARGET_SEGMENT_MM * factor / 1000 * scale
     # Candidatos que cubren el objetivo, caben en el ancho maximo y admiten
     # alguna disposicion de etiquetas sin solapes. Si ninguno cubre el
     # objetivo, se elige el mayor tramo redondo que quepa y sea legible.
@@ -752,10 +752,10 @@ def _geometria_barra_escala(
     seg_mm = 0.0
     modo = "ends"
     for c in candidatos:
-        posible = c / escala * 1000
-        if 4 * posible > ancho_max_mm + 1e-9:
+        posible = c / scale * 1000
+        if 4 * posible > max_width_mm + 1e-9:
             continue
-        modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+        modo_c = _scale_bar_label_mode(c, posible, factor, lang)
         if modo_c is not None:
             seg, seg_mm, modo = float(c), posible, modo_c
             break
@@ -763,10 +763,10 @@ def _geometria_barra_escala(
         # No candidate at or above the target fits: fall back to the largest
         # round segment whose four divisions fit and whose labels are legible.
         for c in reversed(_TRAMOS_REDONDOS):
-            posible = c / escala * 1000
-            if 4 * posible > ancho_max_mm + 1e-9:
+            posible = c / scale * 1000
+            if 4 * posible > max_width_mm + 1e-9:
                 continue
-            modo_c = _modo_etiquetas_escala(c, posible, factor, lang)
+            modo_c = _scale_bar_label_mode(c, posible, factor, lang)
             if modo_c is not None:
                 seg, seg_mm, modo = float(c), posible, modo_c
                 break
@@ -774,31 +774,31 @@ def _geometria_barra_escala(
         # Last resort for extremely narrow panels: keep the narrowest round
         # bar that fits the width; endpoint labels are clipped by the axes.
         fitting = [
-            (c, c / escala * 1000) for c in _TRAMOS_REDONDOS
-            if 4 * (c / escala * 1000) <= ancho_max_mm + 1e-9
+            (c, c / scale * 1000) for c in _TRAMOS_REDONDOS
+            if 4 * (c / scale * 1000) <= max_width_mm + 1e-9
         ]
         if fitting:
             seg, seg_mm = float(fitting[-1][0]), fitting[-1][1]
         else:
             seg = float(min(_TRAMOS_REDONDOS))
-            seg_mm = seg / escala * 1000
+            seg_mm = seg / scale * 1000
         modo = "ends"
     return seg, seg_mm, modo
 
 
-def barra_escala(
+def scale_bar(
     ax,
     x: float,
     y: float,
-    escala: int,
+    scale: int,
     *,
-    ancho_max_mm: float = ANCHO_MAX_BARRA_MM,
-    izquierda: bool = False,
+    max_width_mm: float = MAX_SCALE_BAR_WIDTH_MM,
+    left_aligned: bool = False,
     factor: float = 1.0,
     lang: str = "ES",
     color: str = "#1a1a1a",
-    texto_color: str = "#333333",
-    etiqueta_escala: str | None = None,
+    text_color: str = "#333333",
+    scale_label: str | None = None,
 ):
     """Barra de 4 segmentos con tramo redondo, ancho estable y etiquetas
     separadas. Por defecto queda centrada en ``x``; con ``izquierda=True``
@@ -813,18 +813,18 @@ def barra_escala(
     it is drawn right-aligned above the bar, keeping the representative
     fraction visually paired with the graphic scale bar.
     """
-    seg, seg_mm, modo = _geometria_barra_escala(
-        escala, ancho_max_mm, factor, lang
+    seg, seg_mm, modo = _scale_bar_geometry(
+        scale, max_width_mm, factor, lang
     )
-    x0 = x if izquierda else x - 2 * seg_mm
+    x0 = x if left_aligned else x - 2 * seg_mm
 
     alto = 1.6 * factor
     sep = 1.0 * factor
     tam = 5.5 * factor
     lw = 0.4 * factor
 
-    def _etiqueta(v: float) -> str:
-        return formatear_entero(v, lang)
+    def _label(value: float) -> str:
+        return format_integer(value, lang)
 
     for i in range(4):
         ax.add_patch(
@@ -836,13 +836,13 @@ def barra_escala(
     # never pokes past the bar into the panel border on narrow sidebars.
     indices = {"all": (0, 1, 2, 3), "even": (0, 2), "ends": (0,)}[modo]
     for i in indices:
-        ax.text(x0 + i * seg_mm, y - sep, _etiqueta(i * seg),
-                ha="center", va="top", fontsize=tam, color=texto_color)
-    ax.text(x0 + 4 * seg_mm, y - sep, f"{_etiqueta(4 * seg)} m",
-            ha="right", va="top", fontsize=tam, color=texto_color)
-    if etiqueta_escala:
-        etiqueta = ajustar_texto(
-            str(etiqueta_escala),
+        ax.text(x0 + i * seg_mm, y - sep, _label(i * seg),
+                ha="center", va="top", fontsize=tam, color=text_color)
+    ax.text(x0 + 4 * seg_mm, y - sep, f"{_label(4 * seg)} m",
+            ha="right", va="top", fontsize=tam, color=text_color)
+    if scale_label:
+        label = fit_text(
+            str(scale_label),
             4 * seg_mm,
             tam,
             "DejaVu Sans",
@@ -852,10 +852,10 @@ def barra_escala(
         ax.text(
             x0 + 4 * seg_mm,
             y + alto + 0.8 * factor,
-            str(etiqueta),
+            str(label),
             ha="right",
             va="bottom",
-            fontsize=etiqueta.size,
+            fontsize=label.size,
             fontweight="bold",
             color=color,
         )

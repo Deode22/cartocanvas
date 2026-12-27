@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- **English public API migration**: all public classes, style fields, legend
+  dataclasses, `CartoMap` configuration fields, methods, helpers and internal
+  function names are now English (`DataRow`, `Legend`, `LegendClass`,
+  `RasterRamp`, `RasterPalette`, `Geometry`, `LegendText`, `Blocks`, `Style`,
+  `TitleStyle`, `BaseLayer`, `CartoMap.generate()`, `export_map`,
+  `format_text`, `format_integer`, `translate`, etc.). Fixed map labels remain
+  localizable with `lang="EN"` / `lang="ES"`. Documentation, wiki, tests and
+  examples were migrated with the canonical English API.
+
 ### Added
 - ISO 5457 / ISO 7200 layout family: `iso_normalized` (`iso-norm` alias) and
   portrait `vertical_iso_normalized` only (no ISO poster variants). Fixed

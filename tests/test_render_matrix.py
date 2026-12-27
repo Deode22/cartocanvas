@@ -18,15 +18,15 @@ import numpy as np
 import pytest
 from PIL import Image
 
-from cartocanvas.canvas import CartoMap, Dato
+from cartocanvas.canvas import CartoMap, DataRow
 from cartocanvas.styles import (
-    Bloques,
-    Clase,
-    Estilo,
-    Geometria,
-    Leyenda,
-    RasterPaleta,
-    RasterRampa,
+    Blocks,
+    Geometry,
+    Legend,
+    LegendClass,
+    RasterPalette,
+    RasterRamp,
+    Style,
 )
 
 HORIZONTAL_TEMPLATES = ("default", "normalized", "poster")
@@ -37,9 +37,9 @@ TEMPLATES = HORIZONTAL_TEMPLATES + VERTICAL_TEMPLATES
 # Horizontal families keep accepting orientacion="vertical" (redirecting to a
 # bottom-cartouche vertical composition); vertical families are vertical only.
 RENDER_CASES = [
-    (template, orientacion)
+    (template, orientation)
     for template in HORIZONTAL_TEMPLATES
-    for orientacion in ("horizontal", "vertical")
+    for orientation in ("horizontal", "vertical")
 ] + [(template, "vertical") for template in VERTICAL_TEMPLATES]
 PAPER_ORIENT = {
     ("A4", "horizontal"): (297.0, 210.0),
@@ -51,9 +51,9 @@ SCENARIOS = ("minimo", "estandar", "extremo")
 DPI = 60
 
 
-def _make_inputs(tmp_path, hacer_tiff):
-    datos = np.linspace(0, 100, 32 * 32, dtype="float32").reshape(32, 32)
-    ruta = hacer_tiff(datos, (431000, 4093000, 432000, 4094000))
+def _make_inputs(tmp_path, make_tiff):
+    metadata = np.linspace(0, 100, 32 * 32, dtype="float32").reshape(32, 32)
+    path = make_tiff(metadata, (431000, 4093000, 432000, 4094000))
     import geopandas as gpd
     from shapely.geometry import box
 
@@ -61,145 +61,145 @@ def _make_inputs(tmp_path, hacer_tiff):
         geometry=[box(431150, 4093150, 431700, 4093700)],
         crs="EPSG:25830",
     )
-    return ruta, gdf
+    return path, gdf
 
 
-def _legend(scenario, ruta, gdf):
+def _legend(scenario, path, gdf):
     if scenario == "minimo":
-        return Leyenda(
-            titulo="USO",
-            entradas=[
-                RasterPaleta(
-                    str(ruta),
-                    clases=[Clase(0, 100, etiqueta="Zona")],
+        return Legend(
+            title="USO",
+            entries=[
+                RasterPalette(
+                    str(path),
+                    classes=[LegendClass(0, 100, label="Zona")],
                 )
             ],
         )
     if scenario == "estandar":
-        return Leyenda(
-            titulo="EROSION",
-            entradas=[
-                RasterRampa(
-                    str(ruta), colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+        return Legend(
+            title="EROSION",
+            entries=[
+                RasterRamp(
+                    str(path), colormap="RdYlGn_r", vmin=0, vmax=100,
+                    label="RUSLE (t/ha·año)",
                 ),
-                Geometria(
-                    gdf, relleno="#1d4ed8", borde="#dc2626", opacidad=0.25,
-                    etiqueta="Zona de estudio",
+                Geometry(
+                    gdf, fill="#1d4ed8", stroke="#dc2626", opacity=0.25,
+                    label="Zona de estudio",
                 ),
             ],
         )
-    colores = [
+    colors = [
         "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
         "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
     ]
-    clases = [
-        Clase(
+    classes = [
+        LegendClass(
             i * 2.5, (i + 1) * 2.5,
-            etiqueta=f"Clase de cobertura numero {i + 1} con etiqueta larga",
-            color=colores[i % len(colores)],
+            label=f"Clase de cobertura numero {i + 1} con etiqueta larga",
+            color=colors[i % len(colors)],
         )
         for i in range(40)
     ]
-    return Leyenda(
-        titulo="COBERTURAS DEL SUELO",
-        entradas=[
-            RasterPaleta(str(ruta), clases=clases),
-            Geometria(
-                gdf, relleno="#1d4ed8", borde="#dc2626", opacidad=0.25,
-                etiqueta="Zona de estudio delimitada",
+    return Legend(
+        title="COBERTURAS DEL SUELO",
+        entries=[
+            RasterPalette(str(path), classes=classes),
+            Geometry(
+                gdf, fill="#1d4ed8", stroke="#dc2626", opacity=0.25,
+                label="Zona de estudio delimitada",
             ),
         ],
     )
 
 
-def _plano(scenario, template, formato, orientacion, root, ruta, gdf):
-    salida = root / f"{template}_{formato}_{orientacion}_{scenario}.pdf"
+def _build_map(scenario, template, format, orientation, root, path, gdf):
+    output = root / f"{template}_{format}_{orientation}_{scenario}.pdf"
     if scenario == "minimo":
         return CartoMap(
-            salida=str(salida),
-            titulo="Plano minimo",
-            leyenda=_legend(scenario, ruta, gdf),
-            capas_principales=[], capas_situacion=[],
-            layout=template, formato=formato, orientacion=orientacion,
-            bloques=Bloques(
-                titulo=True, subtitulo=False, empresa=False, leyenda=True,
-                situacion=False, escala=True, norte=False, datos=False,
-                fuentes=False, notas=False, logo=False,
+            output=str(output),
+            title="Plano minimo",
+            legend=_legend(scenario, path, gdf),
+            main_layers=[], locator_layers=[],
+            layout=template, format=format, orientation=orientation,
+            blocks=Blocks(
+                title=True, subtitle=False, company=False, legend=True,
+                locator=False, scale=True, north=False, metadata=False,
+                sources=False, notes=False, logo=False,
             ),
             dpi=DPI,
         )
     if scenario == "estandar":
         return CartoMap(
-            salida=str(salida),
-            titulo="Estudio de erosion de suelos",
-            subtitulo="Comarca de Granada · escenario actual",
-            empresa="CartoCanvas S.L.",
-            leyenda=_legend(scenario, ruta, gdf),
-            datos=[
-                Dato("Superficie", ""),
-                Dato("Escenario", "Actual"),
-                Dato("Propietario", "Ayuntamiento de Granada"),
-                Dato("Referencia", "EXP-2026-001"),
+            output=str(output),
+            title="Estudio de erosion de suelos",
+            subtitle="Comarca de Granada · escenario actual",
+            company="CartoCanvas S.L.",
+            legend=_legend(scenario, path, gdf),
+            metadata=[
+                DataRow("Superficie", ""),
+                DataRow("Escenario", "Actual"),
+                DataRow("Propietario", "Ayuntamiento de Granada"),
+                DataRow("Referencia", "EXP-2026-001"),
             ],
-            capas_principales=[], capas_situacion=[],
-            layout=template, formato=formato, orientacion=orientacion,
-            notas="Datos de ejemplo para revision visual del plano.",
-            fuente_datos="Modelo RUSLE 2026 (datos simulados)",
-            codigo_plano="CC-ER-001",
+            main_layers=[], locator_layers=[],
+            layout=template, format=format, orientation=orientation,
+            notes="Datos de ejemplo para revision visual del plano.",
+            data_source="Modelo RUSLE 2026 (datos simulados)",
+            drawing_code="CC-ER-001",
             version="1.0",
             dpi=DPI,
         )
     return CartoMap(
-        salida=str(salida),
-        titulo=(
+        output=str(output),
+        title=(
             "Estudio integral de erosion de suelos y analisis multitemporal "
             "de coberturas en la comarca de Granada para el periodo 2020-2026"
         ),
-        subtitulo=(
+        subtitle=(
             "Escenario actual y proyecciones · documento tecnico de "
             "seguimiento con metodologia RUSLE revisada"
         ),
-        empresa="Organismo Publico de Cartografia y Estudios Territoriales",
-        leyenda=_legend(scenario, ruta, gdf),
-        datos=[
-            Dato(f"Metadato de control numero {i + 1}", f"Valor extenso {i + 1}")
+        company="Organismo Publico de Cartografia y Estudios Territoriales",
+        legend=_legend(scenario, path, gdf),
+        metadata=[
+            DataRow(f"Metadato de control numero {i + 1}", f"Valor extenso {i + 1}")
             for i in range(14)
         ],
-        capas_principales=[], capas_situacion=[],
-        layout=template, formato=formato, orientacion=orientacion,
-        notas=(
+        main_layers=[], locator_layers=[],
+        layout=template, format=format, orientation=orientation,
+        notes=(
             "Nota metodologica extensa con supuestos, limitaciones y "
             "advertencias de uso del modelo. " * 12
         ),
-        fuente_datos=(
+        data_source=(
             "Modelo RUSLE 2026, series oficiales de coberturas y datos "
             "topograficos derivados de LiDAR (documentacion de ejemplo)"
         ),
-        autor="Unidad de Cartografia",
-        codigo_plano="CC-ER-2026-001",
+        author="Unidad de Cartografia",
+        drawing_code="CC-ER-2026-001",
         version="2.3",
         dpi=DPI,
     )
 
 
-def _check_layout(plano, page_w, page_h):
-    lay = plano._layout
-    mx0, my0, mx1, my1 = lay.zona_mm("mapa_principal")
+def _check_layout(map_obj, page_w, page_h):
+    lay = map_obj._get_layout
+    mx0, my0, mx1, my1 = lay.zone_mm("mapa_principal")
     w_mm, h_mm = mx1 - mx0, my1 - my0
-    x0, y0, x1, y1 = plano.ext
+    x0, y0, x1, y1 = map_obj.ext
     assert math.isclose(
         (x1 - x0) / (y1 - y0), w_mm / h_mm, rel_tol=1e-6
     ), "el extent del mapa se distorsiona respecto a su zona"
-    filas = (
-        lay.resolver_cajetin({}) if "cajetin" in lay.zonas else {}
+    rows = (
+        lay.resolve_title_block({}) if "cajetin" in lay.zones else {}
     )
-    for rid, r in filas.items():
+    for rid, r in rows.items():
         assert r["h"] > 0, rid
         assert r["x0"] >= -1e-6 and r["y0"] >= -1e-6, rid
         assert r["x1"] <= page_w + 1e-6, rid
         assert r["y1"] <= page_h + 1e-6, rid
-    items = list(filas.items())
+    items = list(rows.items())
     for i, (ida, a) in enumerate(items):
         for idb, b in items[i + 1:]:
             ox = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
@@ -207,21 +207,21 @@ def _check_layout(plano, page_w, page_h):
             assert not (ox > 1e-6 and oy > 1e-6), f"{ida} solapa {idb}"
 
 
-@pytest.mark.parametrize("template,orientacion", RENDER_CASES)
-@pytest.mark.parametrize("formato", ("A4", "A3"))
+@pytest.mark.parametrize("template,orientation", RENDER_CASES)
+@pytest.mark.parametrize("format", ("A4", "A3"))
 @pytest.mark.parametrize("scenario", SCENARIOS)
 def test_render_matrix(
-    template, orientacion, formato, scenario, hacer_tiff, tmp_path,
+    template, orientation, format, scenario, make_tiff, tmp_path,
 ):
-    page_w, page_h = PAPER_ORIENT[(formato, orientacion)]
-    ruta, gdf = _make_inputs(tmp_path, hacer_tiff)
-    plano = _plano(
-        scenario, template, formato, orientacion, tmp_path, ruta, gdf
+    page_w, page_h = PAPER_ORIENT[(format, orientation)]
+    path, gdf = _make_inputs(tmp_path, make_tiff)
+    map_obj = _build_map(
+        scenario, template, format, orientation, tmp_path, path, gdf
     )
-    salida_pdf = plano.generar()
-    pdf = tmp_path / f"{template}_{formato}_{orientacion}_{scenario}.pdf"
-    png = tmp_path / f"{template}_{formato}_{orientacion}_{scenario}_preview.png"
-    assert salida_pdf == str(pdf)
+    output_pdf = map_obj.generate()
+    pdf = tmp_path / f"{template}_{format}_{orientation}_{scenario}.pdf"
+    png = tmp_path / f"{template}_{format}_{orientation}_{scenario}_preview.png"
+    assert output_pdf == str(pdf)
     assert pdf.exists() and pdf.stat().st_size > 1000
     assert pdf.read_bytes().startswith(b"%PDF")
     assert png.exists() and png.stat().st_size > 2000
@@ -231,46 +231,46 @@ def test_render_matrix(
     with Image.open(png) as im:
         assert abs(im.size[0] - esperado[0]) <= 2
         assert abs(im.size[1] - esperado[1]) <= 2
-    _check_layout(plano, page_w, page_h)
-    assert plano.escala > 0
+    _check_layout(map_obj, page_w, page_h)
+    assert map_obj.scale > 0
 
 
 @pytest.mark.parametrize("template", TEMPLATES)
-def test_render_bloques_alternados(template, hacer_tiff, tmp_path):
+def test_render_bloques_alternados(template, make_tiff, tmp_path):
     """A second stress pass with half the blocks switched off."""
-    ruta, gdf = _make_inputs(tmp_path, hacer_tiff)
-    orientacion = (
+    path, gdf = _make_inputs(tmp_path, make_tiff)
+    orientation = (
         "vertical" if template in VERTICAL_TEMPLATES else "horizontal"
     )
-    plano = CartoMap(
-        salida=str(tmp_path / f"{template}_alternos.png"),
-        titulo="Plano con bloques alternados",
-        subtitulo="Solo algunos cajetines activos",
-        empresa="CartoCanvas",
-        leyenda=_legend("extremo", ruta, gdf),
-        datos=[Dato(f"Dato {i}", f"Valor {i}") for i in range(8)],
-        capas_principales=[], capas_situacion=[],
-        layout=template, formato="A4", orientacion=orientacion,
-        bloques={
-            "title": True, "subtitle": False, "legend": True,
+    map_obj = CartoMap(
+        output=str(tmp_path / f"{template}_alternos.png"),
+        title="Plano con bloques alternados",
+        subtitle="Solo algunos cajetines activos",
+        company="CartoCanvas",
+        legend=_legend("extremo", path, gdf),
+        metadata=[DataRow(f"Dato {i}", f"Valor {i}") for i in range(8)],
+        main_layers=[], locator_layers=[],
+        layout=template, format="A4", orientation=orientation,
+        blocks={
+            "titulo": True, "subtitulo": False, "leyenda": True,
             "locator": True, "scale": False, "north": True,
-            "metadata": True, "sources": False, "notes": True,
+            "datos": True, "sources": False, "notes": True,
             "logo": False,
         },
-        notas="Nota breve con bloques alternados.",
-        fuente_datos="Fuente que no debe dibujarse",
+        notes="Nota breve con bloques alternados.",
+        data_source="Fuente que no debe dibujarse",
         dpi=DPI,
     )
-    ruta_png = plano.generar()
+    ruta_png = map_obj.generate()
     assert ruta_png.endswith(".png")
     assert (tmp_path / f"{template}_alternos.png").exists()
     assert (tmp_path / f"{template}_alternos.pdf").exists()
-    page_w, page_h = PAPER_ORIENT[("A4", orientacion)]
-    _check_layout(plano, page_w, page_h)
-    assert plano._layout.zonas["mapa_principal"]["x"] >= 0
+    page_w, page_h = PAPER_ORIENT[("A4", orientation)]
+    _check_layout(map_obj, page_w, page_h)
+    assert map_obj._get_layout.zones["mapa_principal"]["x"] >= 0
 
 
 def test_paleta_de_estilo_moderna():
-    estilo = Estilo()
-    assert estilo.color_acento == "#C8553D"
-    assert estilo.color_panel_suave == "#F4F6FA"
+    style = Style()
+    assert style.accent_color == "#C8553D"
+    assert style.soft_panel_color == "#F4F6FA"
