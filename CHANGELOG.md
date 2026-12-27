@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   examples were migrated with the canonical English API.
 
 ### Added
+- MkDocs Material documentation site under `docs/` with a custom light theme
+  (`#18191A`, `#F7F7F7`, `#BF935E`, `#D9C0A3`, `#D9CDBF`), bundled IBM Plex
+  fonts, branded logo/favicon, showcase gallery and custom home page. Includes
+  `docs/Dockerfile`, `docs/nginx.conf` and `docs/docker-compose.yml` for static
+  deployment on `http://localhost:9123` and a `docs` optional dependency extra.
 - ISO 5457 / ISO 7200 layout family: `iso_normalized` (`iso-norm` alias) and
   portrait `vertical_iso_normalized` only (no ISO poster variants). Fixed
   20 mm left and 10 mm other borders, a clean 0.7 mm frame with no reference
