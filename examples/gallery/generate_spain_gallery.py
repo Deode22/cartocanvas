@@ -1,9 +1,9 @@
 """Render real-data validation samples over Spanish basemaps.
 
 Uses real municipal boundaries of the Vega de Granada (saved in
-``examples/data/``) together with the default basemap stack (PNOA Máxima
-Actualidad IGN WMS in the main map, Esri Community Map ArcGIS vector tiles in
-the locator). The generated PDF/PNG files let a reviewer check real basemap
+``examples/data/``) together with the default basemap stack (Esri World
+Imagery XYZ satellite tiles in the main map, Esri Community Map ArcGIS vector
+tiles in the locator). The generated PDF/PNG files let a reviewer check real basemap
 behaviour, label legibility and geometry overlays for every template family.
 
 Run with::
@@ -112,12 +112,12 @@ def _build_map(
         ],
         notes=(
             "Prueba de integración con geometrías municipales reales de "
-            "España sobre ortofoto Esri/IGN y teselas vectoriales en el "
+            "España sobre imagen satélite Esri World Imagery y teselas vectoriales en el "
             "mapa de situación."
         ),
         data_source=(
-            "Límites municipales reales (OpenStreetMap) · PNOA Máxima "
-            "Actualidad (IGN WMS) · Localizador Esri Community Map (ArcGIS)"
+            "Límites municipales reales (OpenStreetMap) · Esri World "
+            "Imagery (XYZ) · Localizador Esri Community Map (ArcGIS)"
         ),
         author="CartoCanvas",
         drawing_code="CC-GR-2026-001",

@@ -3,7 +3,7 @@
 The suite combines the location of the public forest (MUP Nº 132, Esparraguera,
 Castellón, 199,88 ha) with simple remote-sensing and terrain studies:
 
-* location over the PNOA Máxima Actualidad orthophoto;
+* location over Esri World Imagery satellite tiles;
 * cloud-free August 2026 Sentinel-2 L2A NDVI and NDMI;
 * hydrological maps derived from the 2 m MDT: D8 flow accumulation, terrain
   ruggedness index (TRI) and preferential accumulation zones;
@@ -777,7 +777,7 @@ def _write_index(out: Path, studies: list[Study], meta: dict) -> None:
         "- MDT: `examples/data/MDT_esparraguera.tif` (2 m, EPSG:25831).",
         "- MDSnV 2017: `examples/data/MDSnV_esparraguera.tif` (2,5 m, "
         "EPSG:25831).",
-        "- Mapa principal: PNOA Máxima Actualidad (IGN WMS).",
+        "- Mapa principal: Esri World Imagery (Esri XYZ).",
         "- Mapa de situación: Esri Community Map (ArcGIS, MVT).",
         "",
         "## Variantes por estudio",

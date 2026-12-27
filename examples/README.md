@@ -33,10 +33,11 @@ uv run python examples/basic/ejemplo_geometria.py
   `minimum`/`estandar`/`extremo` in PDF and PNG, hermetically (no network).
   Output: `output/review/`.
 - `gallery/generate_spain_gallery.py` renders real Vega de Granada municipal
-  geometries over the default Esri/IGN basemaps. Output:
+  geometries over the default Esri World Imagery and Esri Community Map
+  basemaps. Output:
   `output/review/espana/`.
 - `gallery/generate_brand_gallery.py` renders four branded A4 PNG showcase
-  maps with PNOA Máxima Actualidad as the main basemap and ArcGIS Esri
+  maps with Esri World Imagery as the main basemap and ArcGIS Esri
   Community Map at 1:8,000,000 in the situation map: Estudio (`normalized`
   horizontal/vertical, sunset-orange RUSLE study) and Company Inc. (`poster`
   horizontal/vertical, soft-green due-diligence localization). Output:

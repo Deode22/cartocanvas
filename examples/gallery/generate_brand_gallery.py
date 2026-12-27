@@ -4,11 +4,11 @@ Two brand identities are rendered in horizontal and vertical A4 sheets:
 
 * **Estudio** — ISO-style ``normalized`` and ``vertical_normalized`` layouts
   with a warm sunset-orange palette, using the RUSLE soil-loss raster
-  (``Soil Loss Study``) over the PNOA Máxima Actualidad orthophoto.
+  (``Soil Loss Study``) over Esri World Imagery satellite tiles.
 * **Company Inc.** — editorial ``poster`` and ``vertical_poster`` layouts with
   a soft green palette, using the Vega de Granada municipal geometries for a
   due-diligence localization screen (``Localization of Due Diligence``) over
-  the PNOA Máxima Actualidad orthophoto.
+  Esri World Imagery satellite tiles.
 
 The situation map uses the ArcGIS Esri Community Map basemap at a provincial
 context scale (1:8,000,000).

@@ -3,7 +3,7 @@
 Outputs only PNG files to ``examples/output_dist/``:
 
 * Location map (poster horizontal/vertical, monochrome black layout) - uses
-  the original coloured MUP polygon over PNOA and Esri Community Map.
+  the original coloured MUP polygon over Esri World Imagery and Esri Community Map.
 * TRI map (normalized horizontal/vertical, corporate colour #BF935E, normal
   sans-serif typography, coloured data) - no title background shading.
 * ISO-norm TRI map (ISO 5457/7200 technical sheet, clean margins, monochrome

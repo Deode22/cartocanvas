@@ -259,7 +259,7 @@ map_obj = cc.CartoMap(
     crs="auto",                    # or "EPSG:25830", "EPSG:4326", ...
     locator_scale=250_000,      # locator map scale (default 8_000_000)
     center_marker=True,          # False hides the locator centre marker
-    main_layers=None,        # None = defaults (PNOA Máxima Actualidad, IGN WMS)
+    main_layers=None,        # None = defaults (Esri World Imagery, XYZ tiles)
     locator_layers=None,          # None = defaults (Esri Community Map / ArcGIS)
     cache_dir=".cache",            # tile/WMS cache directory
     binding_margin=0.0,     # optional ISO 5457 binding margin in mm
@@ -288,8 +288,8 @@ organized into `basic/`, `gallery/`, `testing/` and `data/`.
    `vertical_poster_A4_vertical_estandar.pdf` and `.png`.
 
 2. **Real-data Spain gallery**: renders real municipal boundaries of the Vega
-   de Granada (`examples/data/`) over the default Esri/IGN basemaps and vector
-   locator tiles, exercising every family with real geometries and network
+   de Granada (`examples/data/`) over the default Esri World Imagery and
+   locator basemaps, exercising every family with real geometries and network
    layers:
 
    ```bash
