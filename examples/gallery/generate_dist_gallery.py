@@ -316,8 +316,12 @@ def main() -> None:
     base._preparar_terreno(transform, width, height)
     estudios = _estudios(mup)
 
-    for old in list(OUT.glob("*.png")) + list(OUT.glob("*.pdf")):
-        old.unlink()
+    propios = {case[0] for case in CASES}
+    for nombre in propios:
+        for ext in (".png", ".pdf"):
+            old = OUT / f"{nombre}{ext}"
+            if old.exists():
+                old.unlink()
 
     estilos = {
         "mono": _estilo_monocromo(typewriter=True),

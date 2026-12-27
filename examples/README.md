@@ -52,10 +52,15 @@ uv run python examples/basic/ejemplo_geometria.py
   A4 normalized PNGs for Localización, NDVI, NDMI and Altura de la vegetación
   (black corporate layout, no shadow plates, original coloured data overlays
   and raster ramps/classes) to `output_esparraguera/monocromo/`.
-- `gallery/generate_dist_gallery.py` renders the six-map English product
-  showcase suite for Esparraguera (location/TRI/accumulation zones, horizontal
-  and vertical, corporate `#BF935E`, typewriter poster typography, PNG only) to
+- `gallery/generate_dist_gallery.py` renders the English product showcase
+  suite for Esparraguera (location/TRI/accumulation zones plus ISO-norm TRI,
+  horizontal and vertical, corporate `#BF935E`, PNG only) to
   `examples/output_dist/` using `docs/assets/logo.*`.
+- `gallery/generate_slope_gallery.py` renders the English Esparraguera slope
+  suite (five classes: 0-15, 15-30, 30-45, 45-60 and >60 %, clipped to the
+  MUP geometry mask, turbo ramp, 10 m DEM) in normalized, poster and iso-norm
+  models, horizontal and vertical, to `examples/output_dist/`.
+  Published PNG copies live in `docs/assets/img/`.
 
 ```bash
 uv run python examples/gallery/generate_gallery.py
@@ -63,6 +68,8 @@ uv run python examples/gallery/generate_spain_gallery.py
 uv run python examples/gallery/generate_brand_gallery.py
 uv run python examples/gallery/generate_esparraguera_gallery.py
 uv run python examples/gallery/generate_esparraguera_monochrome.py
+uv run python examples/gallery/generate_dist_gallery.py
+uv run python examples/gallery/generate_slope_gallery.py
 ```
 
 ## Visual test suite (`testing/`)
