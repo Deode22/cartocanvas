@@ -96,6 +96,26 @@ class TestRasters:
 # ---------------------------------------------------------------------------
 
 
+class TestDefaultLayers:
+    def test_por_defecto_es_esri_world_imagery_xyz(self):
+        layers = BaseLayer.default_main_layers()
+        assert len(layers) == 1
+        layer = layers[0]
+        assert layer.type == "xyz"
+        assert "World_Imagery/MapServer/tile/{z}/{y}/{x}" in layer.url
+        assert "arcgisonline.com" in layer.url
+        assert layer.name == "Esri World Imagery"
+        assert "Esri" in layer.attribution
+        assert "PNOA" not in layer.url
+        assert "ign.es" not in layer.url
+
+    def test_localizador_por_defecto_sigue_siendo_esri_community(self):
+        layers = BaseLayer.default_locator_layers()
+        assert len(layers) == 1
+        assert layers[0].type == "xyzvectortiles"
+        assert layers[0].name == "Esri Community Map"
+
+
 class TestReproyectarRgba:
     def test_identidad(self, array_rgba):
         bbox = (0.0, 0.0, 10.0, 10.0)

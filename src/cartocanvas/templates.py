@@ -206,7 +206,7 @@ def _default_content() -> dict:
         "n_datos": 6,
         "notas": None,
         "logo": True,
-        "fuentes": "PNOA Máxima Actualidad · IGN",
+        "fuentes": "Esri World Imagery · © Esri",
         "fuente_titulos": TITLE_FONT,
         "fuente_cuerpo": BODY_FONT,
     }

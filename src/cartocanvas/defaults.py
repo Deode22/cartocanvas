@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 # Capas base por defecto (se pueden sustituir por completo en CartoMap).
-# Mapa principal: PNOA Máxima Actualidad (IGN WMS).
+# Mapa principal: Esri World Imagery (teselas XYZ globales de satélite).
+# PNOA (IGN WMS) solo cubre España; se puede configurar explícitamente en
+# main_layers cuando se necesite ortófoto oficial española.
 DEFAULT_MAIN_LAYERS: list[dict] = [
     {
-        "type": "wms",
-        "url": "https://www.ign.es/wms-inspire/pnoa-ma",
-        "layer": "OI.OrthoimageCoverage",
-        "name": "PNOA Máxima Actualidad",
+        "type": "xyz",
+        "url": (
+            "https://server.arcgisonline.com/ArcGIS/rest/services/"
+            "World_Imagery/MapServer/tile/{z}/{y}/{x}"
+        ),
+        "name": "Esri World Imagery",
+        "max_zoom": 19,
         "opacity": 1.0,
-        "attribution": "© IGN · PNOA MA",
+        "attribution": "© Esri, Maxar, Earthstar Geographics",
     },
 ]
 

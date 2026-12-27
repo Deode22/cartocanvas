@@ -8,6 +8,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Changed
+- Default main basemap switched from PNOA Máxima Actualidad (IGN WMS,
+  Spain-only) to Esri World Imagery global XYZ satellite tiles. PNOA WMS
+  remains supported as an explicit `main_layers` option for Spanish
+  orthophoto coverage; outside Spain the IGN WMS returns a `ServiceException`
+  which is surfaced as `LayerError`.
 - **English public API migration**: all public classes, style fields, legend
   dataclasses, `CartoMap` configuration fields, methods, helpers and internal
   function names are now English (`DataRow`, `Legend`, `LegendClass`,
