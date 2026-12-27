@@ -19,32 +19,32 @@ OUT = EXAMPLES / "output" / "ejemplo_geometria.pdf"
 
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    plano = cc.CartoMap(
-        salida=str(OUT),
-        titulo="Ambito de estudio",
-        subtitulo="Delimitacion del area de trabajo",
-        empresa="CartoCanvas S.L.",
-        leyenda=cc.Leyenda(
-            titulo="AMBITO",
-            entradas=[
-                cc.Geometria(
+    map_obj = cc.CartoMap(
+        output=str(OUT),
+        title="Ambito de estudio",
+        subtitle="Delimitacion del area de trabajo",
+        company="CartoCanvas S.L.",
+        legend=cc.Legend(
+            title="AMBITO",
+            entries=[
+                cc.Geometry(
                     str(POLIGONO),
-                    relleno="#3b6ea5",
-                    borde="#1f3864",
-                    etiqueta="Zona de estudio",
+                    fill="#3b6ea5",
+                    stroke="#1f3864",
+                    label="Zona de estudio",
                 ),
             ],
         ),
-        datos=[cc.Dato("Provincia", "")],
+        metadata=[cc.DataRow("Provincia", "")],
         layout="normalized",
-        formato="A4",
+        format="A4",
         cache_dir=str(EXAMPLES / ".cache"),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
     print(
-        f"Escala 1:{plano.escala} | "
-        f"Proyeccion {plano.crs_objetivo.to_string()[:40]}"
+        f"Escala 1:{map_obj.scale} | "
+        f"Proyeccion {map_obj.target_crs.to_string()[:40]}"
     )
 
 

@@ -5,51 +5,51 @@ situacion + filas personalizadas) para revisar visualmente las tres
 disposiciones en ambos tamanos de pagina.
 """
 
-from _comun import RUSLE, plano_base, poligono_zona
+from _comun import RUSLE, plano_base, zone_polygon
 
 import cartocanvas as cc
 
-ESTILOS = ["default", "normalized", "poster"]
-FORMATOS = ["A4", "A3"]
+LAYOUT_STYLES = ["default", "normalized", "poster"]
+PAGE_FORMATS = ["A4", "A3"]
 
 
-def _plano(nombre: str, layout: str, formato: str) -> None:
-    poligono = poligono_zona()
-    plano = plano_base(
-        nombre,
+def _build_map(name: str, layout: str, format: str) -> None:
+    polygon = zone_polygon()
+    map_obj = plano_base(
+        name,
         layout=layout,
-        formato=formato,
-        escala_situacion=2_000_000,
-        leyenda=cc.Leyenda(
-            titulo="EROSION",
-            entradas=[
-                cc.RasterRampa(
+        format=format,
+        locator_scale=2_000_000,
+        legend=cc.Legend(
+            title="EROSION",
+            entries=[
+                cc.RasterRamp(
                     RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
-                cc.Geometria(
-                    poligono,
-                    relleno="#1d4ed8",
-                    borde="#dc2626",
-                    opacidad=0.3,
-                    etiqueta="Zona de estudio",
+                cc.Geometry(
+                    polygon,
+                    fill="#1d4ed8",
+                    stroke="#dc2626",
+                    opacity=0.3,
+                    label="Zona de estudio",
                 ),
             ],
         ),
-        datos=[
-            cc.Dato("Superficie", ""),
-            cc.Dato("Escenario", "Actual"),
-            cc.Dato("Propietario", "Ayuntamiento de Granada"),
-            cc.Dato("Referencia", "EXP-2026-001"),
+        metadata=[
+            cc.DataRow("Superficie", ""),
+            cc.DataRow("Escenario", "Actual"),
+            cc.DataRow("Propietario", "Ayuntamiento de Granada"),
+            cc.DataRow("Referencia", "EXP-2026-001"),
         ],
     )
-    print("Generado:", plano.generar())
+    print("Generado:", map_obj.generate())
 
 
 def main() -> None:
-    for estilo in ESTILOS:
-        for formato in FORMATOS:
-            _plano(f"test_estilos_{estilo}_{formato}", estilo, formato)
+    for style in LAYOUT_STYLES:
+        for format in PAGE_FORMATS:
+            _build_map(f"test_estilos_{style}_{format}", style, format)
 
 
 if __name__ == "__main__":

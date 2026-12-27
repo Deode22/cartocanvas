@@ -19,36 +19,36 @@ OUT = EXAMPLES / "output" / "ejemplo_rusle.pdf"
 
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    plano = cc.CartoMap(
-        salida=str(OUT),
-        titulo="Estudio de erosion",
-        subtitulo="Perdida de suelo por erosion (RUSLE)",
-        empresa="CartoCanvas S.L.",
-        leyenda=cc.Leyenda(
-            titulo="EROSION",
-            entradas=[
-                cc.RasterRampa(
+    map_obj = cc.CartoMap(
+        output=str(OUT),
+        title="Estudio de erosion",
+        subtitle="Perdida de suelo por erosion (RUSLE)",
+        company="CartoCanvas S.L.",
+        legend=cc.Legend(
+            title="EROSION",
+            entries=[
+                cc.RasterRamp(
                     str(RUSLE),
                     colormap="RdYlGn_r",
                     vmin=0,
                     vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
             ],
         ),
-        datos=[
-            cc.Dato("Superficie", ""),
-            cc.Dato("Escenario", "Actual"),
+        metadata=[
+            cc.DataRow("Superficie", ""),
+            cc.DataRow("Escenario", "Actual"),
         ],
         layout="normalized",
-        formato="A4",
+        format="A4",
         cache_dir=str(EXAMPLES / ".cache"),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
     print(
-        f"Escala 1:{plano.escala} | Area {plano.area_calculada or 0.0:.2f} km2 "
-        f"| Proyeccion {plano.crs_objetivo.to_string()[:40]}"
+        f"Escala 1:{map_obj.scale} | Area {map_obj.computed_area or 0.0:.2f} km2 "
+        f"| Proyeccion {map_obj.target_crs.to_string()[:40]}"
     )
 
 

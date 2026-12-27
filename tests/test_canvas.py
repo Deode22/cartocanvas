@@ -4,70 +4,70 @@ from __future__ import annotations
 
 import pytest
 
-from cartocanvas.canvas import CartoMap, Dato, _wms_tam
+from cartocanvas.canvas import CartoMap, DataRow, _wms_size
 from cartocanvas.exceptions import CartoCanvasError
-from cartocanvas.styles import Leyenda
+from cartocanvas.styles import Legend
 
 
 class TestAutofillSuperficie:
     def test_mutacion_a_inmutable_devuelve_nueva_instancia(self):
         # Dato es frozen; _autofill debe sustituir el dato, no mutarlo.
-        m = CartoMap(datos=[Dato("Superficie", "")])
-        m._autofill_superficie(2.5)
-        assert m.datos[0].valor == "2.50 km²"
+        m = CartoMap(metadata=[DataRow("Superficie", "")])
+        m._autofill_area(2.5)
+        assert m.metadata[0].value == "2.50 km²"
 
     def test_sin_area_no_toca(self):
-        m = CartoMap(datos=[Dato("Superficie", "")])
-        m._autofill_superficie(None)
-        assert m.datos[0].valor == ""
+        m = CartoMap(metadata=[DataRow("Superficie", "")])
+        m._autofill_area(None)
+        assert m.metadata[0].value == ""
 
     def test_con_valor_no_sobrescribe(self):
-        m = CartoMap(datos=[Dato("Superficie", "manual")])
-        m._autofill_superficie(2.5)
-        assert m.datos[0].valor == "manual"
+        m = CartoMap(metadata=[DataRow("Superficie", "manual")])
+        m._autofill_area(2.5)
+        assert m.metadata[0].value == "manual"
 
 
 class TestPipelineValidacion:
     def test_sin_capas_de_datos(self):
-        m = CartoMap(leyenda=Leyenda(entradas=[]))
+        m = CartoMap(legend=Legend(entries=[]))
         with pytest.raises(CartoCanvasError, match="leyenda"):
-            m.generar()
+            m.generate()
 
     def test_mapa_con_etiqueta_vacia(self):
-        from cartocanvas.styles import TextoLeyenda
+        from cartocanvas.styles import LegendText
 
-        m = CartoMap(leyenda=Leyenda(entradas=[TextoLeyenda("x")]))
+        m = CartoMap(legend=Legend(entries=[LegendText("x")]))
         with pytest.raises(CartoCanvasError, match="leyenda"):
-            m.generar()
+            m.generate()
 
-    def test_crs_invalido_propaga_error_limpiado(self, hacer_tiff, tmp_path):
+    def test_crs_invalido_propaga_error_limpiado(self, make_tiff, tmp_path):
         import numpy as np
 
-        from cartocanvas.styles import Clase, RasterPaleta
+        from cartocanvas.styles import LegendClass, RasterPalette
 
-        datos = np.ones((4, 4), dtype="float32")
-        ruta = hacer_tiff(datos, (0, 0, 400, 400))
-        leyenda = Leyenda(entradas=[
-            RasterPaleta(str(ruta), clases=[Clase(0, 2)])
+        metadata = np.ones((4, 4), dtype="float32")
+        path = make_tiff(metadata, (0, 0, 400, 400))
+        legend = Legend(entries=[
+            RasterPalette(str(path), classes=[LegendClass(0, 2)])
         ])
-        m = CartoMap(leyenda=leyenda, crs="EPSG:99999",
-                     salida=str(tmp_path / "plano.pdf"))
+        m = CartoMap(legend=legend, crs="EPSG:99999",
+                     output=str(tmp_path / "plano.pdf"))
         with pytest.raises(CartoCanvasError):
-            m.generar()
+            m.generate()
 
 
 class TestResolucionCrs:
     def test_geometria_shapely_usa_crs_explicito(self):
         from shapely.geometry import Polygon
 
-        from cartocanvas.styles import Geometria
+        from cartocanvas.styles import Geometry
 
-        poligono = Polygon([
+        polygon = Polygon([
             (431000, 4093000), (432000, 4093000),
             (432000, 4094000), (431000, 4094000),
         ])
         ref = CartoMap._scan(
-            Geometria(poligono, crs="EPSG:25830")
+            Geometry(polygon, crs="EPSG:25830")
         )
         assert ref is not None
         assert ref[0].to_epsg() == 25830
@@ -78,45 +78,45 @@ class TestResolucionCrs:
         from shapely.geometry import Polygon
 
         from cartocanvas.exceptions import GeometryError
-        from cartocanvas.styles import Geometria
+        from cartocanvas.styles import Geometry
 
         with pytest.raises(GeometryError, match="vacia"):
             CartoMap._scan(
-                Geometria(Polygon(), crs="EPSG:25830")
+                Geometry(Polygon(), crs="EPSG:25830")
             )
 
     def test_raster_inexistente_lanza_raster_error(self, tmp_path):
         from cartocanvas.exceptions import RasterError
-        from cartocanvas.styles import RasterRampa
+        from cartocanvas.styles import RasterRamp
 
         with pytest.raises(RasterError, match="no encontrado"):
             CartoMap._scan(
-                RasterRampa(str(tmp_path / "no_existe.tif"))
+                RasterRamp(str(tmp_path / "no_existe.tif"))
             )
 
 
 class TestWmsTam:
     def test_tam_positivo(self):
-        assert _wms_tam((0, 0, 1000, 1000)) == (1200, 1200)
+        assert _wms_size((0, 0, 1000, 1000)) == (1200, 1200)
 
     def test_tam_recorta_2500(self):
         # ~5000 m * 1.2 = 6000 -> recortado a 2500.
-        out = _wms_tam((0, 0, 5000, 5000))
+        out = _wms_size((0, 0, 5000, 5000))
         assert max(out) == 2500
 
     def test_tam_invalido(self):
-        assert _wms_tam((0, 0, 0, 0)) is None
+        assert _wms_size((0, 0, 0, 0)) is None
 
 
 class TestSituationMapCrs:
     def test_ext_situacion_centrado_en_ext_principal(self):
         from cartocanvas.layout import Layout
 
-        lay = Layout.cargar("normalized", "A4", orientacion="horizontal")
-        zona = lay.resolver_cajetin({})["situacion"]
-        mapa = CartoMap(escala_situacion=8_000_000)
+        lay = Layout.load("normalized", "A4", orientation="horizontal")
+        zone = lay.resolve_title_block({})["situacion"]
+        map_obj = CartoMap(locator_scale=8_000_000)
         ext = (237079.0, 4465375.0, 239912.0, 4467983.0)
-        e2 = mapa._ext_situacion(zona, ext, lay)
+        e2 = map_obj._locator_extent(zone, ext, lay)
         assert (e2[0] + e2[2]) / 2 == pytest.approx((ext[0] + ext[2]) / 2)
         assert (e2[1] + e2[3]) / 2 == pytest.approx((ext[1] + ext[3]) / 2)
         assert e2[2] > e2[0] and e2[3] > e2[1]
@@ -127,34 +127,34 @@ class TestSituationMapCrs:
         import matplotlib.pyplot as plt
         from pyproj import CRS
 
-        from cartocanvas.layers import CapaBase
+        from cartocanvas.layers import BaseLayer
         from cartocanvas.layout import Layout
 
-        lay = Layout.cargar("poster", "A4", orientacion="horizontal")
-        zona = lay.resolver_cajetin({})["situacion"]
+        lay = Layout.load("poster", "A4", orientation="horizontal")
+        zone = lay.resolve_title_block({})["situacion"]
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
             capturado: dict = {}
 
-            def fake_mvt(self, ax, capa, crs_obj, ext, *, zorder, w_mm, h_mm):
+            def fake_mvt(self, ax, layer, crs_obj, ext, *, zorder, w_mm, h_mm):
                 capturado["crs"] = crs_obj
                 capturado["ext"] = ext
                 ax.set_xlim(ext[0], ext[2])
                 ax.set_ylim(ext[1], ext[3])
 
             monkeypatch.setattr(CartoMap, "_basemap_mvt", fake_mvt)
-            mapa = CartoMap(escala_situacion=8_000_000)
+            map_obj = CartoMap(locator_scale=8_000_000)
             crs = CRS.from_epsg(25831)
             ext = (237079.0, 4465375.0, 239912.0, 4467983.0)
-            mapa._dibujar_situacion(
+            map_obj._draw_locator(
                 fig,
                 lay,
-                zona,
+                zone,
                 crs,
                 ext,
-                [CapaBase("xyzvectortiles", "http://example.test/{z}/{y}/{x}")],
-                mapa.estilo,
+                [BaseLayer("xyzvectortiles", "http://example.test/{z}/{y}/{x}")],
+                map_obj.style,
             )
             assert capturado["crs"] == crs
             e2 = capturado["ext"]
@@ -169,7 +169,7 @@ class TestSituationMapCrs:
         from pyproj import CRS
         from rasterio.warp import transform_bounds
 
-        from cartocanvas.layers import CapaBase
+        from cartocanvas.layers import BaseLayer
 
         crs = CRS.from_epsg(25831)
         ext = (237079.0, 4465375.0, 239912.0, 4467983.0)
@@ -183,19 +183,19 @@ class TestSituationMapCrs:
         rgba[..., 3] = 255
 
         monkeypatch.setattr(
-            "cartocanvas.canvas.fetch_xyzvectortiles",
+            "cartocanvas.canvas.fetch_xyz_vector_tiles",
             lambda *a, **k: (rgba, src_ext),
         )
-        mapa = CartoMap(dpi=60)
-        capa = CapaBase(
+        map_obj = CartoMap(dpi=60)
+        layer = BaseLayer(
             "xyzvectortiles",
             "http://example.test/{z}/{y}/{x}.pbf",
             max_zoom=10,
         )
         fig, ax = plt.subplots()
         try:
-            mapa._basemap_mvt(
-                ax, capa, crs, ext, zorder=1, w_mm=40.0, h_mm=30.0
+            map_obj._basemap_mvt(
+                ax, layer, crs, ext, zorder=1, w_mm=40.0, h_mm=30.0
             )
             assert ax.images
             x0, x1, y0, y1 = ax.images[0].get_extent()

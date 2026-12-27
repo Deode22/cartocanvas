@@ -24,14 +24,14 @@ from rasterio.enums import Resampling
 from rasterio.transform import array_bounds
 from rasterio.warp import calculate_default_transform, reproject
 
-from .defaults import DEFAULT_CAPAS_PRINCIPALES, DEFAULT_CAPAS_SITUACION
+from .defaults import DEFAULT_LOCATOR_LAYERS, DEFAULT_MAIN_LAYERS
 from .exceptions import (
     GeometryError,
     LayerError,
+    NoValidDataError,
     RasterError,
-    SinDatosValidosError,
 )
-from .styles import Geometria, RasterPaleta, RasterRampa
+from .styles import Geometry, RasterPalette, RasterRamp
 
 logger = logging.getLogger(__name__)
 
@@ -42,51 +42,57 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass
-class CapaBase:
+class BaseLayer:
     """Capa base: teselas XYZ (contextily), WMS o teselas vectoriales (MVT)."""
 
-    tipo: str  # "xyz" | "wms" | "xyzvectortiles"
+    type: str  # "xyz" | "wms" | "xyzvectortiles"
     url: str
-    capa: str | None = None
-    nombre: str | None = None
-    zoom_ajuste: int = 0
-    opacidad: float = 1.0
-    atribucion: str | None = None
+    layer: str | None = None
+    name: str | None = None
+    zoom_adjust: int = 0
+    opacity: float = 1.0
+    attribution: str | None = None
     max_zoom: int = 19
-    estilo_url: str | None = None
+    style_url: str | None = None
 
     @classmethod
-    def from_dict(cls, datos: dict) -> CapaBase:
+    def from_dict(cls, metadata: dict) -> BaseLayer:
         return cls(
-            tipo=datos["tipo"],
-            url=datos["url"],
-            capa=datos.get("capa"),
-            nombre=datos.get("nombre"),
-            zoom_ajuste=datos.get("zoom_ajuste", 0),
-            opacidad=datos.get("opacidad", 1.0),
-            atribucion=datos.get("atribucion"),
-            max_zoom=datos.get("max_zoom", 19),
-            estilo_url=datos.get("estilo_url"),
+            type=metadata.get("type", metadata.get("tipo", "xyz")),
+            url=metadata["url"],
+            layer=metadata.get("layer", metadata.get("capa")),
+            name=metadata.get("name", metadata.get("nombre")),
+            zoom_adjust=metadata.get(
+                "zoom_adjust", metadata.get("zoom_ajuste", 0)
+            ),
+            opacity=metadata.get("opacity", metadata.get("opacidad", 1.0)),
+            attribution=metadata.get(
+                "attribution", metadata.get("atribucion")
+            ),
+            max_zoom=metadata.get("max_zoom", 19),
+            style_url=metadata.get(
+                "style_url", metadata.get("estilo_url")
+            ),
         )
 
     @property
-    def texto_atribucion(self) -> str:
-        if self.atribucion:
-            return self.atribucion
-        if self.nombre:
-            return self.nombre
+    def attribution_text(self) -> str:
+        if self.attribution:
+            return self.attribution
+        if self.name:
+            return self.name
         try:
             return self.url.split("/")[2]
         except IndexError:
             return self.url
 
     @classmethod
-    def por_defecto_principales(cls) -> list[CapaBase]:
-        return [cls.from_dict(d) for d in DEFAULT_CAPAS_PRINCIPALES]
+    def default_main_layers(cls) -> list[BaseLayer]:
+        return [cls.from_dict(d) for d in DEFAULT_MAIN_LAYERS]
 
     @classmethod
-    def por_defecto_situacion(cls) -> list[CapaBase]:
-        return [cls.from_dict(d) for d in DEFAULT_CAPAS_SITUACION]
+    def default_locator_layers(cls) -> list[BaseLayer]:
+        return [cls.from_dict(d) for d in DEFAULT_LOCATOR_LAYERS]
 
 
 # ---------------------------------------------------------------------------
@@ -107,8 +113,8 @@ def _session() -> requests.Session:
     return s
 
 
-def _cache_key(texto: str) -> str:
-    return hashlib.sha1(texto.encode("utf-8")).hexdigest()
+def _cache_key(text: str) -> str:
+    return hashlib.sha1(text.encode("utf-8")).hexdigest()
 
 
 def _cache_get(cache_dir: str, key: str) -> bytes | None:
@@ -131,7 +137,7 @@ def _cache_put(cache_dir: str, key: str, data: bytes) -> None:
 
 
 def fetch_wms(
-    capa: CapaBase,
+    layer: BaseLayer,
     bbox: tuple[float, float, float, float],
     crs,
     width: int,
@@ -160,7 +166,7 @@ def fetch_wms(
         "service": "WMS",
         "version": "1.3.0",
         "request": "GetMap",
-        "layers": capa.capa,
+        "layers": layer.layer,
         "styles": "default",
         "format": "image/png",
         "transparent": "true",
@@ -186,32 +192,32 @@ def fetch_wms(
     else:
         params["bbox"] = f"{bbox[0]},{bbox[1]},{bbox[2]},{bbox[3]}"
 
-    url_base = capa.url
-    datos: bytes | None = None
+    url_base = layer.url
+    metadata: bytes | None = None
     if cache_dir:
-        clave = _cache_key(url_base + "?" + urlencode(params))
-        datos = _cache_get(cache_dir, clave)
-    if datos is None:
+        key = _cache_key(url_base + "?" + urlencode(params))
+        metadata = _cache_get(cache_dir, key)
+    if metadata is None:
         ses = session or _session()
         try:
             resp = ses.get(url_base, params=params, timeout=30)
             resp.raise_for_status()
-            datos = resp.content
+            metadata = resp.content
         except requests.RequestException as exc:
             raise LayerError(f"Fallo al descargar el WMS: {exc}") from exc
         if cache_dir:
-            _cache_put(cache_dir, clave, datos)
+            _cache_put(cache_dir, key, metadata)
     try:
-        with Image.open(io.BytesIO(datos)) as img:  # type: ignore[arg-type]
+        with Image.open(io.BytesIO(metadata)) as img:  # type: ignore[arg-type]
             return np.asarray(img.convert("RGBA"))
     except Exception as exc:
         raise LayerError(
             "El servidor WMS no devolvio una imagen valida: "
-            f"{datos[:120]!r}"
+            f"{metadata[:120]!r}"
         ) from exc
 
 
-def reproyectar_rgba(
+def reproject_rgba(
     rgba: np.ndarray,
     src_crs,
     src_bbox: tuple[float, float, float, float],
@@ -230,14 +236,14 @@ def reproyectar_rgba(
     dst_transform = rasterio.transform.from_bounds(
         *dst_bbox, rgba.shape[1], rgba.shape[0]
     )
-    salida = np.zeros_like(rgba)
+    output = np.zeros_like(rgba)
     # Premultiplicar el color por el alfa antes de la interpolacion.
     a = rgba[..., 3:4].astype("float32") / 255.0
     rgb_premul = (rgba[..., :3].astype("float32") * a).astype("float32")
-    for banda in range(3):
+    for band in range(3):
         reproject(
-            source=rgb_premul[..., banda],
-            destination=salida[..., banda],
+            source=rgb_premul[..., band],
+            destination=output[..., band],
             src_transform=src_transform,
             src_crs=src_crs,
             dst_transform=dst_transform,
@@ -247,7 +253,7 @@ def reproyectar_rgba(
         )
     reproject(
         source=rgba[..., 3],
-        destination=salida[..., 3],
+        destination=output[..., 3],
         src_transform=src_transform,
         src_crs=src_crs,
         dst_transform=dst_transform,
@@ -256,12 +262,12 @@ def reproyectar_rgba(
         init_dest_nodata=0,
     )
     # Des-premultiplicar.
-    a2 = salida[..., 3:4].astype("float32") / 255.0
-    rgb_final = np.zeros_like(salida[..., :3], dtype="float32")
+    a2 = output[..., 3:4].astype("float32") / 255.0
+    rgb_final = np.zeros_like(output[..., :3], dtype="float32")
     validos = a2[..., 0] > 0
-    rgb_final[validos] = salida[..., :3][validos] / a2[validos]
-    salida[..., :3] = np.clip(rgb_final, 0, 255).astype("uint8")
-    return salida
+    rgb_final[validos] = output[..., :3][validos] / a2[validos]
+    output[..., :3] = np.clip(rgb_final, 0, 255).astype("uint8")
+    return output
 
 
 # ---------------------------------------------------------------------------
@@ -270,65 +276,65 @@ def reproyectar_rgba(
 
 
 @dataclass
-class RasterDatos:
+class RasterData:
     data: np.ndarray
     bounds: tuple[float, ...]
-    entrada: RasterRampa | RasterPaleta
-    pix_m2: float = 0.0
+    entry: RasterRamp | RasterPalette
+    pixel_area_m2: float = 0.0
 
     @property
     def area_km2(self) -> float:
         """Superficie cubierta por pixeles validos, segun la resolucion real."""
-        if self.pix_m2 <= 0:
+        if self.pixel_area_m2 <= 0:
             return 0.0
-        return float(np.isfinite(self.data).sum() * self.pix_m2 / 1e6)
+        return float(np.isfinite(self.data).sum() * self.pixel_area_m2 / 1e6)
 
 
-def cargar_raster(entrada: RasterRampa | RasterPaleta, crs_objetivo) -> RasterDatos:
+def load_raster(entry: RasterRamp | RasterPalette, target_crs) -> RasterData:
     """Lee una banda del raster y la reproyecta al CRS objetivo."""
     try:
-        with rasterio.open(entrada.archivo) as src:
+        with rasterio.open(entry.path) as src:
             if src.crs is None:
-                raise RasterError(f"El raster {entrada.archivo} no tiene CRS")
+                raise RasterError(f"El raster {entry.path} no tiene CRS")
             crs_src = rasterio.crs.CRS.from_user_input(src.crs)
-            if crs_src != crs_objetivo:
+            if crs_src != target_crs:
                 transform, w, h = calculate_default_transform(
-                    src.crs, crs_objetivo, src.width, src.height, *src.bounds
+                    src.crs, target_crs, src.width, src.height, *src.bounds
                 )
                 data = np.full((h, w), np.nan, dtype="float32")
                 reproject(
-                    rasterio.band(src, entrada.banda),
+                    rasterio.band(src, entry.band),
                     data,
                     src_transform=src.transform,
                     src_crs=src.crs,
                     dst_transform=transform,
-                    dst_crs=crs_objetivo,
+                    dst_crs=target_crs,
                     resampling=Resampling.nearest,
                     src_nodata=src.nodata,
                     dst_nodata=np.nan,
                 )
                 bounds = array_bounds(h, w, transform)
             else:
-                data = src.read(entrada.banda).astype("float32")
+                data = src.read(entry.band).astype("float32")
                 if src.nodata is not None:
                     data = np.where(data == src.nodata, np.nan, data)
                 bounds = (src.bounds.left, src.bounds.bottom,
                           src.bounds.right, src.bounds.top)
-            pix_m2 = (
+            pixel_area_m2 = (
                 (bounds[2] - bounds[0]) * (bounds[3] - bounds[1])
                 / (data.shape[1] * data.shape[0])
             )
     except OSError as exc:  # RasterioIOError hereda de OSError.
-        raise RasterError(f"Raster no encontrado: {entrada.archivo}") from exc
+        raise RasterError(f"Raster no encontrado: {entry.path}") from exc
 
     if not np.isfinite(data).any():
-        raise SinDatosValidosError(
-            f"El raster {entrada.archivo} (banda {entrada.banda}) no tiene "
+        raise NoValidDataError(
+            f"El raster {entry.path} (banda {entry.band}) no tiene "
             "datos validos tras reproyectar"
         )
-    return RasterDatos(
+    return RasterData(
         data=data, bounds=tuple(float(v) for v in bounds),
-        entrada=entrada, pix_m2=float(pix_m2),
+        entry=entry, pixel_area_m2=float(pixel_area_m2),
     )
 
 
@@ -338,13 +344,13 @@ def cargar_raster(entrada: RasterRampa | RasterPaleta, crs_objetivo) -> RasterDa
 
 
 @dataclass
-class GeometriaDatos:
+class GeometryData:
     gdf: Any  # GeoDataFrame en el CRS objetivo
     bounds: tuple[float, ...]
-    entrada: Geometria
+    entry: Geometry
 
 
-def _nueva_gdf(geom):
+def _new_gdf(geom):
     try:
         import geopandas as gpd
     except ImportError as exc:  # pragma: no cover
@@ -354,7 +360,7 @@ def _nueva_gdf(geom):
     return gpd.GeoDataFrame(geometry=[geom], crs=None)
 
 
-def _a_gdf(fuente: Any):
+def _to_gdf(source: Any):
     """Convierte la fuente a GeoDataFrame (imports perezosos de geopandas)."""
     try:
         from shapely import wkt
@@ -364,29 +370,29 @@ def _a_gdf(fuente: Any):
         wkt = _shape = None
         BaseGeometry = None
 
-    if hasattr(fuente, "geometry") and hasattr(fuente, "crs"):
-        return fuente.copy()
-    if isinstance(fuente, str):
-        if os.path.exists(fuente):
+    if hasattr(source, "geometry") and hasattr(source, "crs"):
+        return source.copy()
+    if isinstance(source, str):
+        if os.path.exists(source):
             try:
                 import geopandas as gpd
             except ImportError as exc:  # pragma: no cover
                 raise GeometryError(
-                    f"Se necesita geopandas para leer {fuente}"
+                    f"Se necesita geopandas para leer {source}"
                 ) from exc
-            return gpd.read_file(fuente)
+            return gpd.read_file(source)
         if wkt is not None and (
-            "\n" in fuente
-            or fuente.lstrip().startswith(
+            "\n" in source
+            or source.lstrip().startswith(
                 ("POINT", "LINESTRING", "POLYGON", "MULTI", "GEOMETRYCOLLECTION")
             )
         ):
-            return _nueva_gdf(wkt.loads(fuente))
-        raise GeometryError(f"No existe el archivo de geometria: {fuente}")
-    if BaseGeometry is not None and isinstance(fuente, BaseGeometry):
-        return _nueva_gdf(fuente)
+            return _new_gdf(wkt.loads(source))
+        raise GeometryError(f"No existe el archivo de geometria: {source}")
+    if BaseGeometry is not None and isinstance(source, BaseGeometry):
+        return _new_gdf(source)
     try:
-        return _nueva_gdf(_shape(fuente))  # dict GeoJSON / feature
+        return _new_gdf(_shape(source))  # dict GeoJSON / feature
     except Exception as exc:
         raise GeometryError(
             "Fuente de geometria no soportada (usa GeoDataFrame, GeoJSON, "
@@ -394,8 +400,8 @@ def _a_gdf(fuente: Any):
         ) from exc
 
 
-def cargar_geometria(entrada: Geometria, crs_objetivo) -> GeometriaDatos:
-    gdf = _a_gdf(entrada.fuente)
+def load_geometry(entry: Geometry, target_crs) -> GeometryData:
+    gdf = _to_gdf(entry.source)
     if (
         len(gdf) == 0
         or gdf.geometry.isna().all()
@@ -405,40 +411,40 @@ def cargar_geometria(entrada: Geometria, crs_objetivo) -> GeometriaDatos:
             "La geometria esta vacia (sin geometrias validas que dibujar)"
         )
     if gdf.crs is None:
-        if entrada.crs:
-            gdf = gdf.set_crs(entrada.crs, allow_override=True)
+        if entry.crs:
+            gdf = gdf.set_crs(entry.crs, allow_override=True)
         else:
             raise GeometryError(
                 "La geometria necesita CRS (pasa un GeoDataFrame con CRS, un "
                 "archivo con CRS o el parametro crs= de Geometria)"
             )
-    if rasterio.crs.CRS.from_user_input(gdf.crs) != crs_objetivo:
-        gdf = gdf.to_crs(crs_objetivo)
+    if rasterio.crs.CRS.from_user_input(gdf.crs) != target_crs:
+        gdf = gdf.to_crs(target_crs)
     b = gdf.total_bounds
-    return GeometriaDatos(
-        gdf=gdf, bounds=tuple(float(v) for v in b), entrada=entrada
+    return GeometryData(
+        gdf=gdf, bounds=tuple(float(v) for v in b), entry=entry
     )
 
 
 # Funciones de renderizado MVT (extraidas a mvt.py).  Se re-exportan aqui para
 # mantener la compatibilidad de la API publica de cartocanvas.layers.
 from .mvt import (  # noqa: F401, E402
-    _ESCALA_RENDER,
-    _ESTILO_CACHE,
-    _FUENTE_CACHE,
+    _FONT_CACHE,
     _MAX_TILES,
-    _TAM_TILE,
+    _RENDER_SCALE,
+    _STYLE_CACHE,
+    _TILE_SIZE,
     _color_alpha,
     _color_rgb,
-    _componer,
-    _evaluar_expresion,
-    _evaluar_filtro,
-    _evaluar_zoom,
-    _interpolar,
-    _renderizar_etiquetas,
-    _renderizar_tile,
-    _texto_etiqueta,
+    _compose,
+    _evaluate_expression,
+    _evaluate_filter,
+    _evaluate_zoom,
+    _interpolate,
+    _label_text,
+    _render_labels,
+    _render_tile,
     _url_tile,
     _zoom_mvt,
-    fetch_xyzvectortiles,
+    fetch_xyz_vector_tiles,
 )

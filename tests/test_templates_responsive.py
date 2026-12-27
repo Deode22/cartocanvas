@@ -11,13 +11,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pytest
 
-from cartocanvas.canvas import CartoMap, Dato
-from cartocanvas.defaults import FUENTE_CUERPO
+from cartocanvas.canvas import CartoMap, DataRow
+from cartocanvas.defaults import BODY_FONT
 from cartocanvas.exceptions import LayoutError
-from cartocanvas.export import exportar
-from cartocanvas.layout import Layout, barra_escala
-from cartocanvas.legend import MIN_ROW_MM, planificar_leyenda
-from cartocanvas.styles import Bloques
+from cartocanvas.export import export_map
+from cartocanvas.layout import Layout, scale_bar
+from cartocanvas.legend import MIN_ROW_MM, plan_legend
+from cartocanvas.styles import Blocks
 
 VERTICAL_TEMPLATES = (
     "vertical_normalized", "vertical_poster", "vertical_commercial",
@@ -28,7 +28,7 @@ FORMATS = ("A4", "A3")
 ORIENTATIONS = ("horizontal", "vertical")
 
 
-def _orientacion_nativa(template: str) -> str:
+def _native_orientation(template: str) -> str:
     return "vertical" if template in VERTICAL_TEMPLATES else "horizontal"
 
 CONTENIDO_ESTRES = {
@@ -61,171 +61,171 @@ CONTENIDO_ESTRES = {
 }
 
 
-def _solapan(a: dict, b: dict) -> bool:
+def _overlaps(a: dict, b: dict) -> bool:
     ox = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
     oy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
     return ox > 1e-6 and oy > 1e-6
 
 
-def _assert_layout_clean(lay: Layout, filas: dict | None = None) -> dict:
-    if filas is None:
-        filas = lay.resolver_cajetin({}) if "cajetin" in lay.zonas else {}
-    for rid, r in filas.items():
+def _assert_layout_clean(lay: Layout, rows: dict | None = None) -> dict:
+    if rows is None:
+        rows = lay.resolve_title_block({}) if "cajetin" in lay.zones else {}
+    for rid, r in rows.items():
         assert r["h"] > 0, rid
         assert r["x0"] >= -1e-6, rid
         assert r["y0"] >= -1e-6, rid
         assert r["x1"] <= lay.page_w + 1e-6, rid
         assert r["y1"] <= lay.page_h + 1e-6, rid
-    items = list(filas.items())
+    items = list(rows.items())
     for i, (ida, a) in enumerate(items):
         for idb, b in items[i + 1:]:
-            assert not _solapan(a, b), f"{ida} solapa {idb}"
-    mx0, my0, mx1, my1 = lay.zona_mm("mapa_principal")
+            assert not _overlaps(a, b), f"{ida} solapa {idb}"
+    mx0, my0, mx1, my1 = lay.zone_mm("mapa_principal")
     assert mx1 > mx0 and my1 > my0
-    for nombre in ("banda_titulo", "panel_lateral"):
-        z = lay.zonas.get(nombre)
+    for name in ("banda_titulo", "panel_lateral"):
+        z = lay.zones.get(name)
         if z:
-            zona = {
+            zone = {
                 "x0": z["x"], "y0": z["y"], "x1": z["x"] + z["w"],
                 "y1": z["y"] + z["h"],
             }
-            assert not _solapan(
-                {"x0": mx0, "y0": my0, "x1": mx1, "y1": my1}, zona
-            ), f"mapa solapa {nombre}"
-    return filas
+            assert not _overlaps(
+                {"x0": mx0, "y0": my0, "x1": mx1, "y1": my1}, zone
+            ), f"mapa solapa {name}"
+    return rows
 
 
 class TestTemplatesMatrix:
     @pytest.mark.parametrize("template", TEMPLATES)
-    @pytest.mark.parametrize("formato", FORMATS)
-    def test_estres_sin_desbordes_ni_solapes(self, template, formato):
-        orientacion = _orientacion_nativa(template)
-        lay = Layout.cargar(
-            template, formato, orientacion=orientacion,
-            contenido=CONTENIDO_ESTRES,
+    @pytest.mark.parametrize("format", FORMATS)
+    def test_estres_sin_desbordes_ni_solapes(self, template, format):
+        orientation = _native_orientation(template)
+        lay = Layout.load(
+            template, format, orientation=orientation,
+            content=CONTENIDO_ESTRES,
         )
-        assert lay.orientacion == (
-            "apaisado" if orientacion == "horizontal" else "vertical"
+        assert lay.orientation == (
+            "apaisado" if orientation == "horizontal" else "vertical"
         )
         _assert_layout_clean(lay)
 
     @pytest.mark.parametrize("template", HORIZONTAL_TEMPLATES)
-    @pytest.mark.parametrize("formato", FORMATS)
-    def test_legacy_vertical_redirige_a_familia_vertical(self, template, formato):
-        lay = Layout.cargar(template, formato, orientacion="vertical")
-        assert lay.orientacion == "vertical"
+    @pytest.mark.parametrize("format", FORMATS)
+    def test_legacy_vertical_redirige_a_familia_vertical(self, template, format):
+        lay = Layout.load(template, format, orientation="vertical")
+        assert lay.orientation == "vertical"
         assert lay.page_h > lay.page_w
-        assert "cajetin" in lay.zonas
-        assert "panel_lateral" not in lay.zonas
-        cj = lay.cajetin()
-        rows = lay.resolver_cajetin({})
+        assert "cajetin" in lay.zones
+        assert "panel_lateral" not in lay.zones
+        cj = lay.title_block()
+        rows = lay.resolve_title_block({})
         assert rows
         # All cartouche rows stay in the lower half / below the map.
-        _, my0, _, _ = lay.zona_mm("mapa_principal")
+        _, my0, _, _ = lay.zone_mm("mapa_principal")
         assert max(r["y1"] for r in rows.values()) <= my0 + 1e-6 or (
             cj["top"] <= my0 + 1e-6
         )
 
     @pytest.mark.parametrize("template", HORIZONTAL_TEMPLATES)
     def test_orientacion_por_defecto_horizontal(self, template):
-        lay = Layout.cargar(template, "A4")
-        assert lay.orientacion == "apaisado"
+        lay = Layout.load(template, "A4")
+        assert lay.orientation == "apaisado"
         assert lay.page_w > lay.page_h
 
     @pytest.mark.parametrize("template", VERTICAL_TEMPLATES)
     def test_verticales_por_defecto_son_verticales(self, template):
-        lay = Layout.cargar(template, "A4")
-        assert lay.orientacion == "vertical"
+        lay = Layout.load(template, "A4")
+        assert lay.orientation == "vertical"
         assert lay.page_h > lay.page_w
-        assert "cajetin" in lay.zonas
-        assert "panel_lateral" not in lay.zonas
+        assert "cajetin" in lay.zones
+        assert "panel_lateral" not in lay.zones
         with pytest.raises(LayoutError):
-            Layout.cargar(template, "A4", orientacion="horizontal")
+            Layout.load(template, "A4", orientation="horizontal")
 
-    @pytest.mark.parametrize("formato", FORMATS)
-    def test_poster_proporcion_tres_cuartos_un_cuarto(self, formato):
-        lay = Layout.cargar("poster", formato, orientacion="horizontal")
-        mx0, _, mx1, _ = lay.zona_mm("mapa_principal")
-        panel = lay.zonas["panel_lateral"]
+    @pytest.mark.parametrize("format", FORMATS)
+    def test_poster_proporcion_tres_cuartos_un_cuarto(self, format):
+        lay = Layout.load("poster", format, orientation="horizontal")
+        mx0, _, mx1, _ = lay.zone_mm("mapa_principal")
+        panel = lay.zones["panel_lateral"]
         assert mx1 - mx0 == pytest.approx(panel["w"] * 3.0, rel=1e-3)
         assert panel["h"] > panel["w"]
 
     def test_poster_panel_izquierda(self):
-        der = Layout.cargar("poster", "A4", orientacion="horizontal")
-        izq = Layout.cargar(
-            "poster", "A4", orientacion="horizontal", panel_pos="left"
+        der = Layout.load("poster", "A4", orientation="horizontal")
+        izq = Layout.load(
+            "poster", "A4", orientation="horizontal", panel_position="left"
         )
-        assert izq.zonas["mapa_principal"]["x"] > der.zonas["mapa_principal"]["x"]
+        assert izq.zones["mapa_principal"]["x"] > der.zones["mapa_principal"]["x"]
         _assert_layout_clean(izq)
 
     @pytest.mark.parametrize("template", VERTICAL_TEMPLATES)
     def test_verticales_cajetin_siempre_abajo(self, template):
-        lay = Layout.cargar(template, "A4")
-        assert "panel_lateral" not in lay.zonas
-        caj = lay.cajetin()
-        filas = lay.resolver_cajetin({})
-        _, my0, _, my1 = lay.zona_mm("mapa_principal")
+        lay = Layout.load(template, "A4")
+        assert "panel_lateral" not in lay.zones
+        caj = lay.title_block()
+        rows = lay.resolve_title_block({})
+        _, my0, _, my1 = lay.zone_mm("mapa_principal")
         # Map occupies the upper area and the cartouche sits in the bottom.
         assert (my1 - my0) > 0.30 * lay.page_h
-        assert caj["bottom"] <= lay.margen + 1e-6
-        assert max(r["y1"] for r in filas.values()) <= my0 + 1e-6
+        assert caj["bottom"] <= lay.margin + 1e-6
+        assert max(r["y1"] for r in rows.values()) <= my0 + 1e-6
 
     def test_todos_los_bloques_desactivados_expanden_mapa(self):
-        off = Bloques(
-            titulo=False, subtitulo=False, empresa=False, leyenda=False,
-            situacion=False, escala=False, norte=False, datos=False,
-            fuentes=False, notas=False, logo=False,
+        off = Blocks(
+            title=False, subtitle=False, company=False, legend=False,
+            locator=False, scale=False, north=False, metadata=False,
+            sources=False, notes=False, logo=False,
         )
-        lay_norm = Layout.cargar("normalized", "A4", bloques=off)
-        _, my0, _, my1 = lay_norm.zona_mm("mapa_principal")
-        base = Layout.cargar("normalized", "A4").zona_mm("mapa_principal")
+        lay_norm = Layout.load("normalized", "A4", blocks=off)
+        _, my0, _, my1 = lay_norm.zone_mm("mapa_principal")
+        base = Layout.load("normalized", "A4").zone_mm("mapa_principal")
         assert (my1 - my0) > (base[3] - base[1])
-        assert "cajetin" not in lay_norm.zonas
-        lay_poster = Layout.cargar("poster", "A4", bloques=off)
-        mx0, _, mx1, _ = lay_poster.zona_mm("mapa_principal")
-        base_p = Layout.cargar("poster", "A4").zona_mm("mapa_principal")
+        assert "cajetin" not in lay_norm.zones
+        lay_poster = Layout.load("poster", "A4", blocks=off)
+        mx0, _, mx1, _ = lay_poster.zone_mm("mapa_principal")
+        base_p = Layout.load("poster", "A4").zone_mm("mapa_principal")
         assert (mx1 - mx0) > (base_p[2] - base_p[0])
-        assert "panel_lateral" not in lay_poster.zonas
-        lay_def = Layout.cargar("default", "A4", bloques=off)
-        assert "banda_titulo" not in lay_def.zonas
+        assert "panel_lateral" not in lay_poster.zones
+        lay_def = Layout.load("default", "A4", blocks=off)
+        assert "banda_titulo" not in lay_def.zones
         _assert_layout_clean(lay_def)
         for template in VERTICAL_TEMPLATES:
-            base_v = Layout.cargar(template, "A4").zona_mm("mapa_principal")
-            lay_v = Layout.cargar(template, "A4", bloques=off)
-            _, v0, _, v1 = lay_v.zona_mm("mapa_principal")
-            assert "cajetin" not in lay_v.zonas
+            base_v = Layout.load(template, "A4").zone_mm("mapa_principal")
+            lay_v = Layout.load(template, "A4", blocks=off)
+            _, v0, _, v1 = lay_v.zone_mm("mapa_principal")
+            assert "cajetin" not in lay_v.zones
             assert (v1 - v0) > (base_v[3] - base_v[1])
-            assert lay_v.zonas["mapa_principal"]["h"] == pytest.approx(
-                lay_v.page_h - 2 * lay_v.margen, abs=1e-6
+            assert lay_v.zones["mapa_principal"]["h"] == pytest.approx(
+                lay_v.page_h - 2 * lay_v.margin, abs=1e-6
             )
             _assert_layout_clean(lay_v)
 
     def test_titulo_desactivado_expande_mapa_normalizado(self):
-        base = Layout.cargar("normalized", "A4").zona_mm("mapa_principal")
-        sin = Layout.cargar(
-            "normalized", "A4", bloques={"titulo": False, "subtitulo": False,
+        base = Layout.load("normalized", "A4").zone_mm("mapa_principal")
+        sin = Layout.load(
+            "normalized", "A4", blocks={"titulo": False, "subtitulo": False,
                                           "empresa": False}
-        ).zona_mm("mapa_principal")
+        ).zone_mm("mapa_principal")
         assert (sin[3] - sin[1]) > (base[3] - base[1])
 
     def test_bloques_dict_alias_y_desconocido(self):
-        lay = Layout.cargar(
-            "normalized", "A4", bloques={"legend": False, "situation": False}
+        lay = Layout.load(
+            "normalized", "A4", blocks={"leyenda": False, "situation": False}
         )
-        filas = lay.resolver_cajetin({})
-        assert "leyenda" not in filas and "situacion" not in filas
+        rows = lay.resolve_title_block({})
+        assert "leyenda" not in rows and "situacion" not in rows
         with pytest.raises(LayoutError):
-            Layout.cargar("normalized", "A4", bloques={"inventado": False})
+            Layout.load("normalized", "A4", blocks={"inventado": False})
 
     @pytest.mark.parametrize("template", TEMPLATES)
     def test_leyenda_desactivada_libera_espacio(self, template):
         base = _assert_layout_clean(
-            Layout.cargar(template, "A4", contenido={"n_leyenda": 12})
+            Layout.load(template, "A4", content={"n_leyenda": 12})
         )
         sin = _assert_layout_clean(
-            Layout.cargar(
-                template, "A4", bloques={"leyenda": False},
-                contenido={"n_leyenda": 12},
+            Layout.load(
+                template, "A4", blocks={"leyenda": False},
+                content={"n_leyenda": 12},
             )
         )
         assert "leyenda" not in sin
@@ -245,35 +245,35 @@ class TestTemplatesMatrix:
                 assert sin["situacion"]["h"] >= base["situacion"]["h"]
 
     def test_margen_encuadernacion(self):
-        base = Layout.cargar("normalized", "A4")
-        enc = Layout.cargar(
-            "normalized", "A4", margen_encuadernacion=10.0
+        base = Layout.load("normalized", "A4")
+        enc = Layout.load(
+            "normalized", "A4", binding_margin=10.0
         )
-        assert enc.zonas["mapa_principal"]["x"] == pytest.approx(
-            base.zonas["mapa_principal"]["x"] + 10.0
+        assert enc.zones["mapa_principal"]["x"] == pytest.approx(
+            base.zones["mapa_principal"]["x"] + 10.0
         )
-        assert enc.zonas["mapa_principal"]["w"] == pytest.approx(
-            base.zonas["mapa_principal"]["w"] - 10.0
+        assert enc.zones["mapa_principal"]["w"] == pytest.approx(
+            base.zones["mapa_principal"]["w"] - 10.0
         )
         assert (
-            enc.zonas["mapa_principal"]["x"]
-            + enc.zonas["mapa_principal"]["w"]
+            enc.zones["mapa_principal"]["x"]
+            + enc.zones["mapa_principal"]["w"]
         ) == pytest.approx(
-            base.zonas["mapa_principal"]["x"]
-            + base.zonas["mapa_principal"]["w"]
+            base.zones["mapa_principal"]["x"]
+            + base.zones["mapa_principal"]["w"]
         )
 
     def test_validaciones_de_entrada(self):
         with pytest.raises(LayoutError):
-            Layout.cargar("normalized", "A4", orientacion="diagonal")
+            Layout.load("normalized", "A4", orientation="diagonal")
         with pytest.raises(LayoutError):
-            Layout.cargar("normalized", "A5")
+            Layout.load("normalized", "A5")
         with pytest.raises(LayoutError):
-            Layout.cargar("poster", "A4", panel_pos="arriba")
+            Layout.load("poster", "A4", panel_position="arriba")
         with pytest.raises(LayoutError):
-            Layout.cargar("normalized", "A4", margen_encuadernacion=-1)
+            Layout.load("normalized", "A4", binding_margin=-1)
         with pytest.raises(LayoutError):
-            Layout.cargar("normalized", "A4", margen_encuadernacion=500)
+            Layout.load("normalized", "A4", binding_margin=500)
 
 
 class TestDynamicLegend:
@@ -281,87 +281,87 @@ class TestDynamicLegend:
     @pytest.mark.parametrize("ancho,alto", [(60.0, 60.0), (130.0, 45.0),
                                             (45.0, 120.0)])
     def test_plan_no_desborda_y_conserva_filas(self, n, ancho, alto):
-        plan = planificar_leyenda(
-            n, ancho_panel=ancho, alto_panel=alto, typ=1.0,
-            ancho_etiqueta=35.0, tolerante=True,
+        plan = plan_legend(
+            n, panel_width=ancho, panel_height=alto, typ=1.0,
+            label_width=35.0, tolerant=True,
         )
-        assert 1 <= plan.n_cols <= 4
-        assert plan.visibles + plan.extra == n
-        assert plan.paso >= MIN_ROW_MM - 1e-6
-        assert plan.col_w > 0
-        assert plan.alto_usado <= alto + 1e-6
+        assert 1 <= plan.columns <= 4
+        assert plan.visible + plan.extra == n
+        assert plan.pitch >= MIN_ROW_MM - 1e-6
+        assert plan.column_width > 0
+        assert plan.used_height <= alto + 1e-6
 
     def test_mas_filas_usan_mas_columnas_o_mas_alto(self):
-        p_peq = planificar_leyenda(
-            8, ancho_panel=130.0, alto_panel=45.0, typ=1.0, tolerante=True
+        p_peq = plan_legend(
+            8, panel_width=130.0, panel_height=45.0, typ=1.0, tolerant=True
         )
-        p_gr = planificar_leyenda(
-            40, ancho_panel=130.0, alto_panel=45.0, typ=1.0, tolerante=True
+        p_gr = plan_legend(
+            40, panel_width=130.0, panel_height=45.0, typ=1.0, tolerant=True
         )
-        assert p_gr.n_cols >= p_peq.n_cols
-        assert p_gr.visibles + p_gr.extra == 40
-        assert p_gr.alto_usado >= p_peq.alto_usado - 1e-6
+        assert p_gr.columns >= p_peq.columns
+        assert p_gr.visible + p_gr.extra == 40
+        assert p_gr.used_height >= p_peq.used_height - 1e-6
 
     def test_etiquetas_largas_aumentan_ancho_minimo(self):
-        corto = planificar_leyenda(
-            20, ancho_panel=140.0, alto_panel=45.0, typ=1.0,
-            ancho_etiqueta=5.0, tolerante=True, max_cols=4,
+        corto = plan_legend(
+            20, panel_width=140.0, panel_height=45.0, typ=1.0,
+            label_width=5.0, tolerant=True, max_cols=4,
         )
-        largo = planificar_leyenda(
-            20, ancho_panel=140.0, alto_panel=45.0, typ=1.0,
-            ancho_etiqueta=120.0, tolerante=True, max_cols=4,
+        largo = plan_legend(
+            20, panel_width=140.0, panel_height=45.0, typ=1.0,
+            label_width=120.0, tolerant=True, max_cols=4,
         )
-        assert largo.col_w >= corto.col_w - 1e-6
-        assert largo.n_cols <= corto.n_cols + 1
+        assert largo.column_width >= corto.column_width - 1e-6
+        assert largo.columns <= corto.columns + 1
 
     def test_ancho_rango_evita_columnas_demasiado_estrechas(self):
-        plan = planificar_leyenda(
-            36, ancho_panel=42.0, alto_panel=100.0, typ=1.0,
-            ancho_etiqueta=80.0, ancho_rango=14.0, tolerante=True,
+        plan = plan_legend(
+            36, panel_width=42.0, panel_height=100.0, typ=1.0,
+            label_width=80.0, range_width=14.0, tolerant=True,
         )
-        assert plan.n_cols == 1
-        assert plan.col_w == pytest.approx(36.0)
-        assert plan.visibles + plan.extra == 36
+        assert plan.columns == 1
+        assert plan.column_width == pytest.approx(36.0)
+        assert plan.visible + plan.extra == 36
 
     def test_extremo_trunca_con_resumen(self):
-        lay = Layout.cargar(
-            "poster", "A4", orientacion="horizontal",
-            contenido=CONTENIDO_ESTRES,
+        lay = Layout.load(
+            "poster", "A4", orientation="horizontal",
+            content=CONTENIDO_ESTRES,
         )
-        fila = next(
-            f for f in lay.cajetin()["filas"] if f["id"] == "leyenda"
+        row = next(
+            f for f in lay.title_block()["filas"] if f["id"] == "leyenda"
         )
-        plan = fila["extra"]["plan"]
+        plan = row["extra"]["plan"]
         assert plan["visibles"] + plan["extra"] == 60
         assert plan["visibles"] >= 1
 
 
 class TestEditableBlocks:
     def test_qr_eliminado_de_la_api(self):
-        assert not hasattr(Bloques(), "qr")
+        assert not hasattr(Blocks(), "qr")
         assert not hasattr(CartoMap(), "qr_texto")
         with pytest.raises(ValueError, match="Bloque desconocido"):
-            Bloques.desde({"qr": True})
+            Blocks.from_value({"qr": True})
 
     def test_logo_monograma_y_notas(self):
-        lay = Layout.cargar("poster", "A4")
+        lay = Layout.load("poster", "A4")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
-            zona = {
+            zone = {
                 "x0": 0, "y0": 0, "x1": 60, "y1": 14, "w": 60, "h": 14,
                 "borde": False, "fondo": False,
             }
-            m = CartoMap(empresa="CartoCanvas S.L.", fecha="24/12/2026")
-            m._dibujar_logo(fig, lay, zona, m.estilo)
+            m = CartoMap(company="CartoCanvas S.L.", date="24/12/2026")
+            m._draw_logo(fig, lay, zone, m.style)
             assert fig.axes[-1].texts
             zona_n = {
                 "x0": 0, "y0": 0, "x1": 60, "y1": 30, "w": 60, "h": 30,
                 "borde": False, "fondo": False, "titulo": "NOTAS",
                 "extra": {"inicio": 7.2, "largo_fila": 3.7},
             }
-            m2 = CartoMap(notas="Una nota de prueba " * 20)
-            m2._dibujar_notas(fig, lay, zona_n, m2.estilo)
+            m2 = CartoMap(notes="Una nota de prueba " * 20)
+            m2._draw_notes(fig, lay, zona_n, m2.style)
             assert fig.axes[-1].texts
         finally:
             plt.close(fig)
@@ -374,19 +374,19 @@ class TestEditableBlocks:
         for x in range(20, 180):
             for y in range(90, 110):
                 im.putpixel((x, y), (40, 80, 60, 255))
-        ruta = tmp_path / "logo_padded.png"
-        im.save(ruta)
+        path = tmp_path / "logo_padded.png"
+        im.save(path)
 
-        lay = Layout.cargar("poster", "A4")
+        lay = Layout.load("poster", "A4")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
-            zona = {
+            zone = {
                 "x0": 0, "y0": 0, "x1": 60, "y1": 14, "w": 60, "h": 14,
                 "borde": False, "fondo": False,
             }
-            m = CartoMap(logo=str(ruta), empresa="Empresa")
-            m._dibujar_logo(fig, lay, zona, m.estilo)
+            m = CartoMap(logo=str(path), company="Empresa")
+            m._draw_logo(fig, lay, zone, m.style)
             extent = fig.axes[-1].images[0].get_extent()
             # Aspect ratio 160:20 must drive the width (~22 mm cap).
             assert (extent[1] - extent[0]) > 15.0
@@ -397,8 +397,8 @@ class TestEditableBlocks:
         fig = plt.figure(figsize=(4, 2))
         try:
             ax = fig.add_subplot(111)
-            barra_escala(
-                ax, 14, 5, 20_000, ancho_max_mm=30, izquierda=True, factor=1.0
+            scale_bar(
+                ax, 14, 5, 20_000, max_width_mm=30, left_aligned=True, factor=1.0
             )
             anchos = [
                 p.get_width() for p in ax.patches
@@ -414,8 +414,8 @@ class TestExportar:
         try:
             pdf = tmp_path / "salida.pdf"
             png = tmp_path / "salida_png.png"
-            r_pdf, r_png = exportar(
-                fig, str(pdf), dpi=100, salida_png=str(png),
+            r_pdf, r_png = export_map(
+                fig, str(pdf), dpi=100, output_png=str(png),
                 metadata={"Title": "Prueba"},
             )
             assert r_pdf == str(pdf) and r_png == str(png)
@@ -430,7 +430,7 @@ class TestExportar:
     def test_png_por_defecto_misma_resolucion_que_dpi(self, tmp_path):
         fig = plt.figure(figsize=(2, 1), dpi=300)
         try:
-            _r_pdf, r_png = exportar(fig, str(tmp_path / "a.pdf"), dpi=150)
+            _r_pdf, r_png = export_map(fig, str(tmp_path / "a.pdf"), dpi=150)
             from PIL import Image
 
             with Image.open(r_png) as im:
@@ -447,71 +447,71 @@ class TestExportar:
             (100_000, 60.0, 1.0),
             (8_000_000, 60.0, 1.0),
         ]
-        for escala, ancho_max, factor in casos:
+        for scale, ancho_max, factor in casos:
             fig = plt.figure(figsize=(6, 3), dpi=150)
             try:
                 ax = fig.add_subplot(111)
                 ax.set_xlim(0, 110)
                 ax.set_ylim(0, 40)
-                barra_escala(
-                    ax, 10, 10, escala, ancho_max_mm=ancho_max,
-                    izquierda=True, factor=factor,
+                scale_bar(
+                    ax, 10, 10, scale, max_width_mm=ancho_max,
+                    left_aligned=True, factor=factor,
                 )
                 fig.canvas.draw()
                 anchos = [p.get_width() for p in ax.patches]
                 assert 4 * max(anchos) <= ancho_max + 1e-6
-                cajas = [
+                boxes = [
                     t.get_window_extent(fig.canvas.get_renderer())
                     for t in ax.texts
                 ]
-                for i, a in enumerate(cajas):
-                    for b in cajas[i + 1:]:
+                for i, a in enumerate(boxes):
+                    for b in boxes[i + 1:]:
                         assert (
                             a.x1 <= b.x0 + 0.5 or b.x1 <= a.x0 + 0.5
-                        ), f"etiquetas solapadas a 1:{escala}"
+                        ), f"etiquetas solapadas a 1:{scale}"
             finally:
                 plt.close(fig)
 
     def test_fuentes_se_ajustan_a_una_caja_compacta(self):
-        lay = Layout.cargar("poster", "A4", orientacion="vertical")
+        lay = Layout.load("poster", "A4", orientation="vertical")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
-            zona = {
+            zone = {
                 "x0": 0, "y0": 0, "x1": 60, "y1": 5, "w": 60, "h": 5,
                 "borde": False, "fondo": False,
                 "extra": {"max_lineas": 4},
             }
-            m = CartoMap(fuente_datos="Fuente de datos muy extensa " * 12)
-            m._dibujar_fuentes(fig, lay, zona, [], m.estilo)
+            m = CartoMap(data_source="Fuente de datos muy extensa " * 12)
+            m._draw_sources(fig, lay, zone, [], m.style)
             ax = fig.axes[-1]
             assert ax.texts
-            for texto in ax.texts:
-                assert 0.0 <= texto.get_position()[1] <= 5.0
+            for text in ax.texts:
+                assert 0.0 <= text.get_position()[1] <= 5.0
         finally:
             plt.close(fig)
 
     def test_escala_numerica_junto_a_la_barra_y_fuera_de_datos(self):
         from cartocanvas.layout import Layout
 
-        lay = Layout.cargar("normalized", "A4", orientacion="horizontal")
+        lay = Layout.load("normalized", "A4", orientation="horizontal")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
-            filas = lay.resolver_cajetin({})
+            rows = lay.resolve_title_block({})
             from pyproj import CRS
 
             m = CartoMap()
-            m.crs_objetivo = CRS.from_epsg(25830)
-            datos = m._filas_datos(
-                15_000, m.crs_objetivo, (431000, 4093000, 432000, 4094000)
+            m.target_crs = CRS.from_epsg(25830)
+            metadata = m._data_rows(
+                15_000, m.target_crs, (431000, 4093000, 432000, 4094000)
             )
-            etiquetas = [k for k, _ in datos]
-            assert "Escala" not in etiquetas and "Scale" not in etiquetas
+            labels = [k for k, _ in metadata]
+            assert "Escala" not in labels and "Scale" not in labels
 
-            zona_ne = filas["norte_escala"]
-            m._dibujar_norte_escala(
-                fig, lay, zona_ne, 15_000, m.estilo, Bloques()
+            zona_ne = rows["norte_escala"]
+            m._draw_north_and_scale(
+                fig, lay, zona_ne, 15_000, m.style, Blocks()
             )
             ax = fig.axes[-1]
             textos = [t.get_text() for t in ax.texts]
@@ -523,30 +523,30 @@ class TestExportar:
     def test_datos_estandar_caben_sin_truncar_en_normalizado(self):
         from pyproj import CRS
 
-        lay = Layout.cargar("normalized", "A4", orientacion="horizontal")
+        lay = Layout.load("normalized", "A4", orientation="horizontal")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
-            zona = lay.resolver_cajetin({})["datos"]
+            zone = lay.resolve_title_block({})["datos"]
             m = CartoMap(
-                datos=[
-                    Dato("Ámbito", "Vega de Granada"),
-                    Dato("Provincia", "Granada"),
-                    Dato("Municipios", "7"),
-                    Dato("Fuente límites", "OpenStreetMap"),
+                metadata=[
+                    DataRow("Ámbito", "Vega de Granada"),
+                    DataRow("Provincia", "Granada"),
+                    DataRow("Municipios", "7"),
+                    DataRow("Fuente límites", "OpenStreetMap"),
                 ],
-                codigo_plano="CC-GR-2026-001",
+                drawing_code="CC-GR-2026-001",
                 version="1.0",
-                autor="CartoCanvas",
+                author="CartoCanvas",
             )
-            m.crs_objetivo = CRS.from_epsg(25830)
-            m._dibujar_datos(
-                fig, lay, zona, 15_000, m.crs_objetivo,
-                (431000, 4093000, 432000, 4094000), None, m.estilo,
+            m.target_crs = CRS.from_epsg(25830)
+            m._draw_data(
+                fig, lay, zone, 15_000, m.target_crs,
+                (431000, 4093000, 432000, 4094000), None, m.style,
             )
             textos = [
                 t.get_text() for t in fig.axes[-1].texts
-                if t.get_text() != zona.get("titulo")
+                if t.get_text() != zone.get("titulo")
             ]
             assert len(textos) == 18  # 9 rows x label + value
             assert not any(t.startswith("…") for t in textos)
@@ -556,27 +556,27 @@ class TestExportar:
     def test_estilo_titulo_configurable_y_por_defecto_poster(self):
         from matplotlib.colors import to_rgba
 
-        from cartocanvas.styles import EstiloTitulo
+        from cartocanvas.styles import TitleStyle
 
-        assert CartoMap()._estilo_titulo_efectivo() == EstiloTitulo()
-        lay = Layout.cargar("poster", "A4", orientacion="horizontal")
+        assert CartoMap()._effective_title_style() == TitleStyle()
+        lay = Layout.load("poster", "A4", orientation="horizontal")
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
             m = CartoMap(
-                titulo="Título de prueba",
-                subtitulo="Subtítulo",
-                empresa="CartoCanvas",
-                fecha="24/12/2026",
-                estilo_titulo=EstiloTitulo(
-                    color_fondo="#112233",
-                    opacidad_fondo=0.5,
-                    color_texto="#FFEEDD",
-                    color_subtitulo="#AABBCC",
+                title="Título de prueba",
+                subtitle="Subtítulo",
+                company="CartoCanvas",
+                date="24/12/2026",
+                title_style=TitleStyle(
+                    background_color="#112233",
+                    background_opacity=0.5,
+                    text_color="#FFEEDD",
+                    subtitle_color="#AABBCC",
                 ),
             )
-            m._dibujar_banda_titulo(
-                fig, lay, m.estilo, m._estilo_titulo_efectivo()
+            m._draw_title_band(
+                fig, lay, m.style, m._effective_title_style()
             )
             fondos = [
                 p for p in fig.patches
@@ -598,34 +598,34 @@ class TestExportar:
     def test_todos_los_titulos_usan_tarjeta_poster_por_defecto(self, template):
         from matplotlib.colors import to_rgba
 
-        from cartocanvas.styles import Estilo
+        from cartocanvas.styles import Style
 
-        orientacion = _orientacion_nativa(template)
-        lay = Layout.cargar(
-            template, "A4", orientacion=orientacion,
-            contenido={"titulo": "Título", "subtitulo": "Subtítulo",
+        orientation = _native_orientation(template)
+        lay = Layout.load(
+            template, "A4", orientation=orientation,
+            content={"titulo": "Título", "subtitulo": "Subtítulo",
                        "empresa": "Empresa", "fecha": "24/12/2026"},
         )
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
             m = CartoMap(
-                titulo="Título", subtitulo="Subtítulo",
-                empresa="Empresa", fecha="24/12/2026",
+                title="Título", subtitle="Subtítulo",
+                company="Empresa", date="24/12/2026",
             )
-            m._dibujar_banda_titulo(
-                fig, lay, Estilo(), m._estilo_titulo_efectivo()
+            m._draw_title_band(
+                fig, lay, Style(), m._effective_title_style()
             )
-            estilo = Estilo()
+            style = Style()
             navy = tuple(
-                round(c, 3) for c in to_rgba(estilo.color_corporativo)[:3]
+                round(c, 3) for c in to_rgba(style.corporate_color)[:3]
             )
             fondos = [
                 p for p in fig.patches
                 if tuple(round(c, 3) for c in p.get_facecolor()[:3]) == navy
             ]
             assert fondos and any(
-                abs(p.get_alpha() - estilo.estilo_titulo.opacidad_fondo) < 1e-6
+                abs(p.get_alpha() - style.title_style.background_opacity) < 1e-6
                 for p in fondos
             )
             assert any(
@@ -636,11 +636,11 @@ class TestExportar:
             plt.close(fig)
 
     def test_poster_titulo_panel_subtitulo_con_rol_y_sin_desbordar(self):
-        from cartocanvas.metrics import ancho_texto_mm
+        from cartocanvas.metrics import text_width_mm
 
-        lay = Layout.cargar(
-            "poster", "A4", orientacion="horizontal",
-            contenido={
+        lay = Layout.load(
+            "poster", "A4", orientation="horizontal",
+            content={
                 "titulo": "Estudio de erosión de suelos",
                 "subtitulo": "Comarca de Granada · escenario actual",
                 "empresa": "CartoCanvas S.L.",
@@ -648,50 +648,50 @@ class TestExportar:
                 "fuentes": "Modelo RUSLE 2026",
             },
         )
-        zona = lay.zonas["banda_titulo"]
-        lineas = zona["render"]["lineas"]
-        subtitulos = [
-            ln for ln in lineas if ln["size"] == pytest.approx(8.5)
+        zone = lay.zones["banda_titulo"]
+        lines = zone["render"]["lineas"]
+        subtitles = [
+            ln for ln in lines if ln["size"] == pytest.approx(8.5)
         ]
-        titulos = [ln for ln in lineas if ln["size"] == pytest.approx(15.0)]
-        assert titulos and all(
-            ln.get("rol") == "titulo" for ln in titulos
+        titles = [ln for ln in lines if ln["size"] == pytest.approx(15.0)]
+        assert titles and all(
+            ln.get("rol") == "titulo" for ln in titles
         )
-        assert subtitulos and all(
-            ln.get("rol") == "subtitulo" for ln in subtitulos
+        assert subtitles and all(
+            ln.get("rol") == "subtitulo" for ln in subtitles
         )
         assert all(
-            ln.get("weight") == "normal" for ln in subtitulos
+            ln.get("weight") == "normal" for ln in subtitles
         )
-        ancho_util = zona["w"] - 6.0
-        for linea in lineas:
-            assert ancho_texto_mm(
-                linea["texto"], linea["size"], FUENTE_CUERPO,
-                weight=linea["weight"],
+        ancho_util = zone["w"] - 6.0
+        for line in lines:
+            assert text_width_mm(
+                line["texto"], line["size"], BODY_FONT,
+                weight=line["weight"],
             ) <= ancho_util + 0.05
 
         fig = plt.figure(figsize=(8, 6))
         try:
             fig.cc_layout = lay
             m = CartoMap(
-                titulo="Estudio de erosión de suelos",
-                subtitulo="Comarca de Granada · escenario actual",
-                empresa="CartoCanvas S.L.",
-                fecha="24/12/2026",
+                title="Estudio de erosión de suelos",
+                subtitle="Comarca de Granada · escenario actual",
+                company="CartoCanvas S.L.",
+                date="24/12/2026",
             )
-            m._dibujar_banda_titulo(
-                fig, lay, m.estilo, m._estilo_titulo_efectivo()
+            m._draw_title_band(
+                fig, lay, m.style, m._effective_title_style()
             )
             from matplotlib.colors import to_rgba
 
             subs = [
                 t for t in fig.texts
-                if t.get_text() in {ln["texto"] for ln in subtitulos}
+                if t.get_text() in {ln["texto"] for ln in subtitles}
             ]
             assert subs
             assert all(t.get_fontweight() == "normal" for t in subs)
             muted = tuple(
-                round(c, 3) for c in to_rgba(m.estilo.color_muted)[:3]
+                round(c, 3) for c in to_rgba(m.style.muted_color)[:3]
             )
             assert all(
                 tuple(round(c, 3) for c in to_rgba(t.get_color())[:3])
@@ -702,46 +702,46 @@ class TestExportar:
             plt.close(fig)
 
     def test_poster_pocos_bloques_encoge_el_panel(self):
-        off = Bloques(
-            titulo=True, subtitulo=False, empresa=False, leyenda=True,
-            situacion=False, escala=True, norte=False, datos=False,
-            fuentes=False, notas=False, logo=False,
+        off = Blocks(
+            title=True, subtitle=False, company=False, legend=True,
+            locator=False, scale=True, north=False, metadata=False,
+            sources=False, notes=False, logo=False,
         )
-        lay = Layout.cargar(
-            "poster", "A4", orientacion="horizontal", bloques=off,
-            contenido={"titulo": "Plano mínimo", "n_leyenda": 1},
+        lay = Layout.load(
+            "poster", "A4", orientation="horizontal", blocks=off,
+            content={"titulo": "Plano mínimo", "n_leyenda": 1},
         )
-        panel = lay.zonas["panel_lateral"]
-        assert panel["h"] < lay.page_h - 2 * lay.margen - 20.0
-        _, my0, _, my1 = lay.zona_mm("mapa_principal")
+        panel = lay.zones["panel_lateral"]
+        assert panel["h"] < lay.page_h - 2 * lay.margin - 20.0
+        _, my0, _, my1 = lay.zone_mm("mapa_principal")
         assert my1 - my0 == pytest.approx(
-            lay.page_h - 2 * lay.margen, abs=1e-6
+            lay.page_h - 2 * lay.margin, abs=1e-6
         )
         _assert_layout_clean(lay)
 
     @pytest.mark.parametrize("template", VERTICAL_TEMPLATES)
     def test_vertical_pocos_bloques_expanden_mapa(self, template):
-        off = Bloques(
-            titulo=True, subtitulo=False, empresa=False, leyenda=True,
-            situacion=False, escala=True, norte=False, datos=False,
-            fuentes=False, notas=False, logo=False,
+        off = Blocks(
+            title=True, subtitle=False, company=False, legend=True,
+            locator=False, scale=True, north=False, metadata=False,
+            sources=False, notes=False, logo=False,
         )
-        base = Layout.cargar(template, "A4")
-        lay = Layout.cargar(
-            template, "A4", bloques=off,
-            contenido={"titulo": "Plano mínimo", "n_leyenda": 1},
+        base = Layout.load(template, "A4")
+        lay = Layout.load(
+            template, "A4", blocks=off,
+            content={"titulo": "Plano mínimo", "n_leyenda": 1},
         )
-        _, my0, _, my1 = lay.zona_mm("mapa_principal")
-        _, b0, _, b1 = base.zona_mm("mapa_principal")
+        _, my0, _, my1 = lay.zone_mm("mapa_principal")
+        _, b0, _, b1 = base.zone_mm("mapa_principal")
         assert (my1 - my0) > (b1 - b0)
-        assert lay.cajetin()["top"] <= my0
+        assert lay.title_block()["top"] <= my0
         _assert_layout_clean(lay)
 
-    @pytest.mark.parametrize("formato", FORMATS)
-    def test_normalizado_horizontal_mapa_dos_tercios(self, formato):
-        lay = Layout.cargar(
-            "normalized", formato, orientacion="horizontal",
-            contenido={
+    @pytest.mark.parametrize("format", FORMATS)
+    def test_normalizado_horizontal_mapa_dos_tercios(self, format):
+        lay = Layout.load(
+            "normalized", format, orientation="horizontal",
+            content={
                 "titulo": "Estudio de erosión de suelos",
                 "subtitulo": "Comarca de Granada · escenario actual",
                 "empresa": "CartoCanvas S.L.",
@@ -759,49 +759,49 @@ class TestExportar:
                 "fuentes": "Fuente de datos: Modelo RUSLE 2026",
             },
         )
-        _, my0, _, my1 = lay.zona_mm("mapa_principal")
+        _, my0, _, my1 = lay.zone_mm("mapa_principal")
         assert my1 - my0 == pytest.approx(lay.page_h * 2.0 / 3.0, abs=0.15)
         _assert_layout_clean(lay)
 
     def test_normalizado_minimo_compacta_la_banda(self):
-        base = Layout.cargar(
+        base = Layout.load(
             "normalized", "A4",
-            contenido={"n_leyenda": 1, "n_datos": 0},
+            content={"n_leyenda": 1, "n_datos": 0},
         )
-        compacto = Layout.cargar(
+        compacto = Layout.load(
             "normalized", "A4",
-            bloques={
+            blocks={
                 "situacion": False, "datos": False, "norte": False,
                 "fuentes": False, "subtitulo": False, "empresa": False,
                 "notas": False, "logo": False,
             },
-            contenido={"n_leyenda": 1, "n_datos": 0},
+            content={"n_leyenda": 1, "n_datos": 0},
         )
-        _, b0, _, b1 = base.zona_mm("mapa_principal")
-        _, c0, _, c1 = compacto.zona_mm("mapa_principal")
+        _, b0, _, b1 = base.zone_mm("mapa_principal")
+        _, c0, _, c1 = compacto.zone_mm("mapa_principal")
         assert c1 - c0 > b1 - b0
         _assert_layout_clean(compacto)
 
-    def test_margen_encuadernacion_en_render(self, hacer_tiff, tmp_path):
+    def test_margen_encuadernacion_en_render(self, make_tiff, tmp_path):
         import numpy as np
 
-        from cartocanvas.styles import Clase, Leyenda, RasterPaleta
+        from cartocanvas.styles import Legend, LegendClass, RasterPalette
 
-        datos = np.arange(64, dtype="float32").reshape(8, 8)
-        ruta = hacer_tiff(datos, (0, 0, 4000, 4000))
-        plano = CartoMap(
-            salida=str(tmp_path / "encuadernado.pdf"),
-            titulo="Plano encuadernado",
-            leyenda=Leyenda(entradas=[
-                RasterPaleta(str(ruta), clases=[Clase(0, 64)])
+        metadata = np.arange(64, dtype="float32").reshape(8, 8)
+        path = make_tiff(metadata, (0, 0, 4000, 4000))
+        map_obj = CartoMap(
+            output=str(tmp_path / "encuadernado.pdf"),
+            title="Plano encuadernado",
+            legend=Legend(entries=[
+                RasterPalette(str(path), classes=[LegendClass(0, 64)])
             ]),
-            capas_principales=[], capas_situacion=[],
-            layout="normalized", formato="A4", orientacion="horizontal",
-            margen_encuadernacion=10.0, dpi=72,
+            main_layers=[], locator_layers=[],
+            layout="normalized", format="A4", orientation="horizontal",
+            binding_margin=10.0, dpi=72,
         )
-        ruta_pdf = plano.generar()
+        ruta_pdf = map_obj.generate()
         assert (tmp_path / "encuadernado.pdf").exists()
         assert ruta_pdf.endswith(".pdf")
         assert math.isclose(
-            plano._layout.zonas["mapa_principal"]["x"], 17.0
+            map_obj._get_layout.zones["mapa_principal"]["x"], 17.0
         )

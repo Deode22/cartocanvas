@@ -31,21 +31,21 @@ is always the dedicated bottom-cartouche portrait family.
 from __future__ import annotations
 
 from .defaults import (
-    FUENTE_CUERPO,
-    FUENTE_TITULOS,
+    BODY_FONT,
     PANEL_PADDING_MM,
+    TITLE_FONT,
 )
-from .estilos import FORMATO_POR_DEFECTO, factor_formato, formato_pagina
+from .estilos import DEFAULT_FORMAT, format_factor, page_size
 from .exceptions import LayoutError
 from .legend import (
     DATA_ROW_MM,
     LEGEND_ROW_MM,
     ROW_BOTTOM_MM,
     ROW_TOP_MM,
-    planificar_leyenda,
+    plan_legend,
 )
-from .metrics import ancho_texto_mm, envolver_texto
-from .styles import Bloques, descripcion_visible
+from .metrics import text_width_mm, wrap_text
+from .styles import Blocks, visible_description
 
 _ORIENT_ALIASES = {
     "horizontal": "apaisado",
@@ -130,55 +130,55 @@ SUBTITLE_PANEL_PT = 8.5
 META_PANEL_PT = 6.2
 
 
-def normalizar_orientacion(orientacion: str | None) -> str | None:
+def normalize_orientation(orientation: str | None) -> str | None:
     """Normalize orientation aliases to ``apaisado`` / ``vertical``."""
-    if orientacion is None:
+    if orientation is None:
         return None
-    clave = str(orientacion).strip().lower()
-    if clave not in _ORIENT_ALIASES:
+    key = str(orientation).strip().lower()
+    if key not in _ORIENT_ALIASES:
         raise LayoutError(
-            f"Orientacion no soportada: {orientacion!r}. Usa 'horizontal' "
+            f"Orientacion no soportada: {orientation!r}. Usa 'horizontal' "
             "(apaisado) o 'vertical'."
         )
-    return _ORIENT_ALIASES[clave]
+    return _ORIENT_ALIASES[key]
 
 
-def normalizar_panel_pos(valor: str | None) -> str:
-    if valor is None:
+def normalize_panel_position(value: str | None) -> str:
+    if value is None:
         return "derecha"
-    clave = str(valor).strip().lower()
-    if clave not in _PANEL_ALIASES:
+    key = str(value).strip().lower()
+    if key not in _PANEL_ALIASES:
         raise LayoutError(
-            f"Posicion de panel no soportada: {valor!r}. Usa 'right'/'derecha' "
+            f"Posicion de panel no soportada: {value!r}. Usa 'right'/'derecha' "
             "o 'left'/'izquierda'."
         )
-    return _PANEL_ALIASES[clave]
+    return _PANEL_ALIASES[key]
 
 
-def normalizar_plantilla(nombre: str | None) -> str:
+def normalize_template(name: str | None) -> str:
     """Resolve a template name or alias to its canonical family key."""
-    if nombre is None:
+    if name is None:
         return "default"
-    clave = str(nombre).strip().lower()
-    if clave not in _TEMPLATE_ALIASES:
+    key = str(name).strip().lower()
+    if key not in _TEMPLATE_ALIASES:
         raise LayoutError(
-            f"Plantilla desconocida: {nombre!r}. Usa default, normalized, "
+            f"Plantilla desconocida: {name!r}. Usa default, normalized, "
             "poster, vertical_normalized, vertical_poster, "
             "vertical_commercial, iso-norm o vertical_iso_normalized."
         )
-    return _TEMPLATE_ALIASES[clave]
+    return _TEMPLATE_ALIASES[key]
 
 
-def es_plantilla_estilo(nombre: str | None) -> bool:
+def is_style_template(name: str | None) -> bool:
     """True when ``nombre`` is a built-in family template or alias."""
-    if not nombre:
+    if not name:
         return False
-    return str(nombre).strip().lower() in _TEMPLATE_ALIASES
+    return str(name).strip().lower() in _TEMPLATE_ALIASES
 
 
-def es_plantilla(nombre: str | None) -> bool:
+def is_template(name: str | None) -> bool:
     """Alias used by ``Layout.cargar`` to detect built-in families."""
-    return es_plantilla_estilo(nombre)
+    return is_style_template(name)
 
 
 def _typ_factor(page_w: float, page_h: float) -> float:
@@ -187,8 +187,8 @@ def _typ_factor(page_w: float, page_h: float) -> float:
     return min(1.2, math.sqrt(page_w * page_h / (297.0 * 210.0)))
 
 
-def _default_contenido() -> dict:
-    filas = [
+def _default_content() -> dict:
+    rows = [
         {
             "tipo": "clase",
             "rango": f"{i * 10} - {(i + 1) * 10}",
@@ -202,27 +202,27 @@ def _default_contenido() -> dict:
         "empresa": "CartoCanvas",
         "fecha": "01/01/2026",
         "n_leyenda": 8,
-        "filas_leyenda": filas,
+        "filas_leyenda": rows,
         "n_datos": 6,
         "notas": None,
         "logo": True,
         "fuentes": "PNOA Máxima Actualidad · IGN",
-        "fuente_titulos": FUENTE_TITULOS,
-        "fuente_cuerpo": FUENTE_CUERPO,
+        "fuente_titulos": TITLE_FONT,
+        "fuente_cuerpo": BODY_FONT,
     }
 
 
-def _merge_contenido(contenido: dict | None) -> dict:
-    base = _default_contenido()
-    if contenido:
-        base.update(contenido)
+def _merge_content(content: dict | None) -> dict:
+    base = _default_content()
+    if content:
+        base.update(content)
     if base.get("n_leyenda") is None:
         base["n_leyenda"] = len(base.get("filas_leyenda") or [])
     return base
 
 
-def _medir_titulo_panel(
-    contenido: dict,
+def _measure_panel_title(
+    content: dict,
     ancho_in: float,
     typ: float,
     *,
@@ -230,38 +230,38 @@ def _medir_titulo_panel(
 ) -> dict:
     """Wrap the poster title panel text and compute its exact height."""
     mm = lambda v: v * typ  # noqa: E731
-    ft = contenido.get("fuente_titulos") or FUENTE_TITULOS
-    fc = contenido.get("fuente_cuerpo") or FUENTE_CUERPO
-    lineas: list[dict] = []
+    ft = content.get("fuente_titulos") or TITLE_FONT
+    fc = content.get("fuente_cuerpo") or BODY_FONT
+    lines: list[dict] = []
     cursor = mm(3.4)
 
-    titulo = (contenido.get("titulo") or "").strip()
-    if titulo:
+    title = (content.get("titulo") or "").strip()
+    if title:
         tam = TITLE_PANEL_PT * typ
-        wrapped = envolver_texto(
-            titulo, ancho_in, tam, ft, weight="bold", max_lines=4,
+        wrapped = wrap_text(
+            title, ancho_in, tam, ft, weight="bold", max_lines=4,
             min_size=9.0 * typ,
         )
         for line in wrapped:
             lh = line.size * 0.3528 * 1.16
-            lineas.append({
+            lines.append({
                 "rol": "titulo", "texto": str(line), "size": line.size,
                 "weight": "bold", "color": "#FFFFFF", "y_top": cursor,
                 "h": lh,
             })
             cursor += lh + mm(0.35)
 
-    subtitulo = (contenido.get("subtitulo") or "").strip()
-    if subtitulo:
-        if lineas:
+    subtitle = (content.get("subtitulo") or "").strip()
+    if subtitle:
+        if lines:
             cursor += mm(1.0)
         tam = SUBTITLE_PANEL_PT * typ
-        wrapped = envolver_texto(
-            subtitulo, ancho_in, tam, fc, max_lines=2, min_size=6.0 * typ,
+        wrapped = wrap_text(
+            subtitle, ancho_in, tam, fc, max_lines=2, min_size=6.0 * typ,
         )
         for line in wrapped:
             lh = line.size * 0.3528 * 1.2
-            lineas.append({
+            lines.append({
                 "rol": "subtitulo", "texto": str(line), "size": line.size,
                 "weight": "normal", "color": "#D6E0EE", "y_top": cursor,
                 "h": lh,
@@ -269,27 +269,27 @@ def _medir_titulo_panel(
             cursor += lh + mm(0.25)
 
     meta = None
-    empresa = (contenido.get("empresa") or "").strip()
-    fecha = (contenido.get("fecha") or "").strip()
-    if mostrar_empresa and (empresa or fecha):
-        if lineas:
+    company = (content.get("empresa") or "").strip()
+    date = (content.get("fecha") or "").strip()
+    if mostrar_empresa and (company or date):
+        if lines:
             cursor += mm(1.6)
-        elif not lineas:
+        elif not lines:
             cursor = mm(3.4)
         tam = META_PANEL_PT * typ
         lh = tam * 0.3528 * 1.25
         meta = {
-            "empresa": empresa, "fecha": fecha, "size": tam,
+            "empresa": company, "fecha": date, "size": tam,
             "color": "#D6E0EE", "y_top": cursor, "h": lh,
         }
         cursor += lh
 
     height = cursor + mm(3.2)
-    return {"lineas": lineas, "meta": meta, "height": height}
+    return {"lineas": lines, "meta": meta, "height": height}
 
 
-def _medir_titulo_hero(
-    contenido: dict,
+def _measure_hero_title(
+    content: dict,
     ancho_in: float,
     typ: float,
     *,
@@ -298,16 +298,16 @@ def _medir_titulo_hero(
 ) -> dict:
     """Measure a full-width poster-style title card (top of portrait)."""
     mm = lambda v: v * typ  # noqa: E731
-    ft = contenido.get("fuente_titulos") or FUENTE_TITULOS
-    fc = contenido.get("fuente_cuerpo") or FUENTE_CUERPO
-    lineas: list[dict] = []
+    ft = content.get("fuente_titulos") or TITLE_FONT
+    fc = content.get("fuente_cuerpo") or BODY_FONT
+    lines: list[dict] = []
     cursor = mm(3.0)
 
-    titulo = (contenido.get("titulo") or "").strip()
-    subtitulo = (contenido.get("subtitulo") or "").strip()
-    empresa = (contenido.get("empresa") or "").strip()
-    fecha = (contenido.get("fecha") or "").strip()
-    hay_texto = bool(titulo or subtitulo or (mostrar_empresa and (empresa or fecha)))
+    title = (content.get("titulo") or "").strip()
+    subtitle = (content.get("subtitulo") or "").strip()
+    company = (content.get("empresa") or "").strip()
+    date = (content.get("fecha") or "").strip()
+    hay_texto = bool(title or subtitle or (mostrar_empresa and (company or date)))
     if not hay_texto:
         return {"lineas": [], "meta": None, "height": 0.0}
 
@@ -315,36 +315,36 @@ def _medir_titulo_hero(
     kicker = "PLANO CARTOGRÁFICO"
     k_size = (5.4 if grande else 5.2) * typ
     k_h = k_size * 0.3528 * 1.25
-    lineas.append({
+    lines.append({
         "rol": "kicker", "texto": kicker, "size": k_size,
         "weight": "bold", "y_top": cursor, "h": k_h,
     })
     cursor += k_h + mm(1.3)
 
-    if titulo:
+    if title:
         tam = (20.0 if grande else 17.0) * typ
-        wrapped = envolver_texto(
-            titulo, ancho_in, tam, ft, weight="bold", max_lines=3,
+        wrapped = wrap_text(
+            title, ancho_in, tam, ft, weight="bold", max_lines=3,
             min_size=(11.0 if grande else 9.5) * typ,
         )
         for line in wrapped:
             lh = line.size * 0.3528 * 1.12
-            lineas.append({
+            lines.append({
                 "rol": "titulo", "texto": str(line), "size": line.size,
                 "weight": "bold", "y_top": cursor, "h": lh,
             })
             cursor += lh + mm(0.25)
         cursor += mm(0.7)
 
-    if subtitulo:
+    if subtitle:
         tam = (8.6 if grande else 7.8) * typ
-        wrapped = envolver_texto(
-            subtitulo, ancho_in, tam, fc, max_lines=2,
+        wrapped = wrap_text(
+            subtitle, ancho_in, tam, fc, max_lines=2,
             min_size=(5.8 if grande else 5.4) * typ,
         )
         for line in wrapped:
             lh = line.size * 0.3528 * 1.22
-            lineas.append({
+            lines.append({
                 "rol": "subtitulo", "texto": str(line), "size": line.size,
                 "weight": "normal", "y_top": cursor, "h": lh,
             })
@@ -352,17 +352,17 @@ def _medir_titulo_hero(
         cursor += mm(0.6)
 
     meta = None
-    if mostrar_empresa and (empresa or fecha):
+    if mostrar_empresa and (company or date):
         tam = 6.3 * typ
         lh = tam * 0.3528 * 1.25
         meta = {
-            "empresa": empresa, "fecha": fecha, "size": tam,
+            "empresa": company, "fecha": date, "size": tam,
             "y_top": cursor, "h": lh,
         }
         cursor += lh
 
     height = cursor + mm(3.0)
-    return {"lineas": lineas, "meta": meta, "height": height}
+    return {"lineas": lines, "meta": meta, "height": height}
 
 
 def _data_height(n: int, typ: float) -> float:
@@ -375,71 +375,71 @@ def _data_height(n: int, typ: float) -> float:
 
 
 def _notes_height(
-    texto: str, ancho_panel: float, typ: float, max_lines: int = 8
+    text: str, panel_width: float, typ: float, max_lines: int = 8
 ) -> tuple[float, int]:
-    if not texto or not str(texto).strip():
+    if not text or not str(text).strip():
         return 0.0, 0
-    w_in = max(1.0, ancho_panel - 2 * PANEL_PADDING_MM * typ)
-    lineas = envolver_texto(
-        texto, w_in, 6.0 * typ, FUENTE_CUERPO, max_lines=max_lines,
+    w_in = max(1.0, panel_width - 2 * PANEL_PADDING_MM * typ)
+    lines = wrap_text(
+        text, w_in, 6.0 * typ, BODY_FONT, max_lines=max_lines,
         min_size=4.2 * typ,
     )
-    if not lineas:
+    if not lines:
         return 0.0, 0
     pitch = 3.7 * typ
-    h = ROW_TOP_MM * typ + (len(lineas) - 1) * pitch + ROW_BOTTOM_MM * typ
-    return h, len(lineas)
+    h = ROW_TOP_MM * typ + (len(lines) - 1) * pitch + ROW_BOTTOM_MM * typ
+    return h, len(lines)
 
 
 def _sources_height(
-    texto: str, ancho_panel: float, typ: float, max_lines: int
+    text: str, panel_width: float, typ: float, max_lines: int
 ) -> tuple[float, int]:
-    if not texto or not str(texto).strip():
+    if not text or not str(text).strip():
         return 0.0, 0
-    w_in = max(1.0, ancho_panel - 2 * PANEL_PADDING_MM * typ)
-    lineas = envolver_texto(
-        texto, w_in, 5.4 * typ, FUENTE_CUERPO, max_lines=max_lines,
+    w_in = max(1.0, panel_width - 2 * PANEL_PADDING_MM * typ)
+    lines = wrap_text(
+        text, w_in, 5.4 * typ, BODY_FONT, max_lines=max_lines,
         min_size=3.8 * typ,
     )
-    if not lineas:
+    if not lines:
         return 0.0, 0
-    line_h = lineas[0].size * 0.3528 * 1.28
-    h = 1.2 * typ * 2 + len(lineas) * line_h
-    return h, len(lineas)
+    line_h = lines[0].size * 0.3528 * 1.28
+    h = 1.2 * typ * 2 + len(lines) * line_h
+    return h, len(lines)
 
 
-def _legend_label_width(filas: list[dict], typ: float) -> float:
+def _legend_label_width(rows: list[dict], typ: float) -> float:
     """Widest text footprint a legend row needs without truncation."""
     max_w = 0.0
-    for fila in filas or []:
-        tipo = fila.get("tipo")
-        rango = str(fila.get("rango") or "")
-        etiqueta = str(fila.get("etiqueta") or "")
-        if tipo in ("clase", "gradiente"):
-            ancho = ancho_texto_mm(rango, 6.0 * typ, FUENTE_CUERPO)
-            desc = descripcion_visible(rango, etiqueta)
+    for row in rows or []:
+        type = row.get("tipo")
+        range_label = str(row.get("rango") or "")
+        label = str(row.get("etiqueta") or "")
+        if type in ("clase", "gradiente"):
+            ancho = text_width_mm(range_label, 6.0 * typ, BODY_FONT)
+            desc = visible_description(range_label, label)
             if desc:
-                ancho += 1.8 * typ + ancho_texto_mm(
-                    desc, 6.0 * typ, FUENTE_CUERPO
+                ancho += 1.8 * typ + text_width_mm(
+                    desc, 6.0 * typ, BODY_FONT
                 )
-        elif etiqueta:
-            ancho = ancho_texto_mm(etiqueta, 6.0 * typ, FUENTE_CUERPO)
+        elif label:
+            ancho = text_width_mm(label, 6.0 * typ, BODY_FONT)
         else:
             ancho = 0.0
         max_w = max(max_w, ancho)
     return max_w
 
 
-def _legend_range_width(filas: list[dict], typ: float) -> float:
+def _legend_range_width(rows: list[dict], typ: float) -> float:
     """Width of the widest class range, which should stay fully readable."""
     max_w = 0.0
-    for fila in filas or []:
-        texto = fila.get("rango") or ""
-        if texto:
+    for row in rows or []:
+        text = row.get("rango") or ""
+        if text:
             max_w = max(
                 max_w,
-                ancho_texto_mm(
-                    str(texto), 6.0 * typ, FUENTE_CUERPO, weight="bold"
+                text_width_mm(
+                    str(text), 6.0 * typ, BODY_FONT, weight="bold"
                 ),
             )
     return max_w
@@ -480,27 +480,27 @@ def _allocate_widths(
     return width
 
 
-def _filter_content(contenido: dict, bloques: Bloques) -> dict:
+def _filter_content(content: dict, blocks: Blocks) -> dict:
     """Resolve which blocks have real content after toggles."""
-    titulo = (contenido.get("titulo") or "").strip()
-    subtitulo = (contenido.get("subtitulo") or "").strip()
-    empresa = (contenido.get("empresa") or "").strip()
-    notas = contenido.get("notas")
-    fuentes = (contenido.get("fuentes") or "").strip()
+    title = (content.get("titulo") or "").strip()
+    subtitle = (content.get("subtitulo") or "").strip()
+    company = (content.get("empresa") or "").strip()
+    notes = content.get("notas")
+    sources = (content.get("fuentes") or "").strip()
     return {
-        "titulo": titulo if bloques.titulo else "",
-        "subtitulo": subtitulo if bloques.subtitulo else "",
-        "empresa": empresa if bloques.empresa else "",
-        "fecha": (contenido.get("fecha") or "").strip(),
-        "leyenda": bool(bloques.leyenda and contenido.get("n_leyenda", 0) > 0),
-        "situacion": bool(bloques.situacion),
-        "escala": bool(bloques.escala),
-        "norte": bool(bloques.norte),
-        "norte_escala": bool(bloques.norte or bloques.escala),
-        "datos": bool(bloques.datos),
-        "notas": str(notas).strip() if (bloques.notas and notas) else "",
-        "logo": bool(bloques.logo and contenido.get("logo")),
-        "fuentes": fuentes if bloques.fuentes else "",
+        "titulo": title if blocks.title else "",
+        "subtitulo": subtitle if blocks.subtitle else "",
+        "empresa": company if blocks.company else "",
+        "fecha": (content.get("fecha") or "").strip(),
+        "leyenda": bool(blocks.legend and content.get("n_leyenda", 0) > 0),
+        "situacion": bool(blocks.locator),
+        "escala": bool(blocks.scale),
+        "norte": bool(blocks.north),
+        "norte_escala": bool(blocks.north or blocks.scale),
+        "datos": bool(blocks.metadata),
+        "notas": str(notes).strip() if (blocks.notes and notes) else "",
+        "logo": bool(blocks.logo and content.get("logo")),
+        "fuentes": sources if blocks.sources else "",
     }
 
 
@@ -600,42 +600,42 @@ def _fit_stack(
 
 
 def _legend_natural_height(
-    contenido: dict, panel_w: float, typ: float, cap: float
+    content: dict, panel_w: float, typ: float, cap: float
 ) -> float:
-    filas = contenido.get("filas_leyenda") or []
-    n = int(contenido.get("n_leyenda") or len(filas))
+    rows = content.get("filas_leyenda") or []
+    n = int(content.get("n_leyenda") or len(rows))
     if n <= 0:
         return 0.0
-    plan = planificar_leyenda(
+    plan = plan_legend(
         n,
-        ancho_panel=max(4.0, panel_w),
-        alto_panel=max(8.0, cap),
+        panel_width=max(4.0, panel_w),
+        panel_height=max(8.0, cap),
         typ=typ,
-        ancho_etiqueta=_legend_label_width(filas, typ),
-        ancho_rango=_legend_range_width(filas, typ),
-        tolerante=True,
+        label_width=_legend_label_width(rows, typ),
+        range_width=_legend_range_width(rows, typ),
+        tolerant=True,
     )
-    return float(plan.alto_usado)
+    return float(plan.used_height)
 
 
 def _legend_row(
-    contenido: dict, x: float, w: float, y0: float, y1: float, typ: float
+    content: dict, x: float, w: float, y0: float, y1: float, typ: float
 ) -> dict | None:
     if y1 - y0 <= 0.5:
         return None
-    filas = contenido.get("filas_leyenda") or []
-    n = int(contenido.get("n_leyenda") or len(filas))
-    plan = planificar_leyenda(
+    rows = content.get("filas_leyenda") or []
+    n = int(content.get("n_leyenda") or len(rows))
+    plan = plan_legend(
         n,
-        ancho_panel=max(4.0, w),
-        alto_panel=max(1.0, y1 - y0),
+        panel_width=max(4.0, w),
+        panel_height=max(1.0, y1 - y0),
         typ=typ,
-        ancho_etiqueta=_legend_label_width(filas, typ),
-        ancho_rango=_legend_range_width(filas, typ),
-        tolerante=True,
+        label_width=_legend_label_width(rows, typ),
+        range_width=_legend_range_width(rows, typ),
+        tolerant=True,
     )
-    return _fila_rect(
-        "leyenda", x, w, y0, y1, titulo="LEYENDA",
+    return _row_rect(
+        "leyenda", x, w, y0, y1, title="LEYENDA",
         extra={
             "inicio": ROW_TOP_MM * typ,
             "largo_fila": LEGEND_ROW_MM * typ,
@@ -644,38 +644,38 @@ def _legend_row(
     )
 
 
-def _fila_rect(
+def _row_rect(
     ident: str,
     x: float,
     w: float,
     y0: float,
     y1: float,
     *,
-    titulo: str | None = None,
+    title: str | None = None,
     extra: dict | None = None,
-    borde: bool = True,
+    stroke: bool = True,
     fondo: bool = True,
     sombra: bool = False,
     ancla: str | None = None,
 ) -> dict:
-    fila: dict = {
+    row: dict = {
         "id": ident,
         "h": max(0.1, y1 - y0),
         "x": x,
         "w": w,
         "y0": y0,
         "y1": y1,
-        "borde": borde,
+        "borde": stroke,
         "fondo": fondo,
         "extra": dict(extra or {}),
     }
-    if titulo is not None:
-        fila["titulo"] = titulo
+    if title is not None:
+        row["titulo"] = title
     if sombra:
-        fila["sombra"] = True
+        row["sombra"] = True
     if ancla is not None:
-        fila["ancla"] = ancla
-    return fila
+        row["ancla"] = ancla
+    return row
 
 
 def _panel_row(
@@ -684,7 +684,7 @@ def _panel_row(
     w: float,
     y0: float,
     y1: float,
-    contenido: dict,
+    content: dict,
     typ: float,
     *,
     fuentes_lineas: int = 2,
@@ -692,10 +692,10 @@ def _panel_row(
     if y1 - y0 <= 0.5 or w <= 0.5:
         return None
     if ident == "leyenda":
-        return _legend_row(contenido, x, w, y0, y1, typ)
+        return _legend_row(content, x, w, y0, y1, typ)
     if ident == "datos":
-        return _fila_rect(
-            "datos", x, w, y0, y1, titulo="DATOS DEL PLANO",
+        return _row_rect(
+            "datos", x, w, y0, y1, title="DATOS DEL PLANO",
             extra={
                 "inicio": ROW_TOP_MM * typ,
                 "largo_fila": DATA_ROW_MM * typ,
@@ -703,12 +703,12 @@ def _panel_row(
             },
         )
     if ident == "situacion":
-        return _fila_rect(
-            "situacion", x, w, y0, y1, titulo="SITUACIÓN 1:{escala}",
+        return _row_rect(
+            "situacion", x, w, y0, y1, title="SITUACIÓN 1:{escala}",
         )
     if ident == "notas":
-        return _fila_rect(
-            "notas", x, w, y0, y1, titulo="NOTAS",
+        return _row_rect(
+            "notas", x, w, y0, y1, title="NOTAS",
             extra={
                 "inicio": ROW_TOP_MM * typ,
                 "largo_fila": 3.7 * typ,
@@ -716,12 +716,12 @@ def _panel_row(
             },
         )
     if ident == "fuentes":
-        return _fila_rect(
+        return _row_rect(
             "fuentes", x, w, y0, y1,
             extra={"max_lineas": max(1, int(fuentes_lineas))},
         )
     if ident in ("norte_escala", "logo"):
-        return _fila_rect(ident, x, w, y0, y1)
+        return _row_rect(ident, x, w, y0, y1)
     return None
 
 
@@ -732,7 +732,7 @@ def _place_stack(
     top: float,
     bottom: float,
     gap: float,
-    contenido: dict,
+    content: dict,
     typ: float,
     *,
     fuentes_lineas: int = 2,
@@ -749,7 +749,7 @@ def _place_stack(
         y0, y1 = y - h, y
         rects[it["id"]] = (y0, y1)
         row = _panel_row(
-            it["id"], x, w, y0, y1, contenido, typ,
+            it["id"], x, w, y0, y1, content, typ,
             fuentes_lineas=fuentes_lineas,
         )
         if row is not None:
@@ -758,14 +758,14 @@ def _place_stack(
     return rows, rects, gap_final
 
 
-def _add_fuentes(
-    rows: list[dict], contenido: dict, left: float, width: float,
+def _add_sources(
+    rows: list[dict], content: dict, left: float, width: float,
     margin: float, fuentes_h: float, fuentes_lineas: int,
 ) -> None:
     if fuentes_h <= 0:
         return
     row = _panel_row(
-        "fuentes", left, width, margin, margin + fuentes_h, contenido,
+        "fuentes", left, width, margin, margin + fuentes_h, content,
         1.0, fuentes_lineas=fuentes_lineas,
     )
     if row is not None:
@@ -779,14 +779,14 @@ def _add_fuentes(
 
 def _build_normalized(
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     """Technical landscape sheet: map on top (two thirds of sheet height),
     title band, bottom cartouche band and sources strip.
@@ -798,23 +798,23 @@ def _build_normalized(
     projection, centre and user metadata/codes.
     """
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
+    c = _filter_content(content, blocks)
     margin = g(7.0)
-    left = margin + margen_encuadernacion
+    left = margin + binding_margin
     right = page_w - margin
     width = max(40.0, right - left)
     content_h = page_h - 2 * margin
 
-    zonas: dict = {}
+    zones: dict = {}
     if _has_no_blocks(c):
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": left, "y": margin, "w": width, "h": content_h,
         }
         return {
             "formato": fmt, "plantilla": "normalized",
-            "orientacion": orientacion,
+            "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     has_title = _has_title_block(c)
@@ -825,7 +825,7 @@ def _build_normalized(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
+            content.get("fuentes") or "", width, typ, max_lines=2
         )
         fuentes_h = max(g(5.0), fuentes_h)
     fuentes_block = (fuentes_h + g(1.6)) if fuentes_h > 0 else 0.0
@@ -867,7 +867,7 @@ def _build_normalized(
         items: list[dict] = []
         if col == "datos":
             nat = min(
-                _data_height(int(contenido.get("n_datos", 3)), typ),
+                _data_height(int(content.get("n_datos", 3)), typ),
                 g(60.0),
             )
             items.append({
@@ -878,7 +878,7 @@ def _build_normalized(
         elif col in ("leyenda", "notas"):
             if col == "leyenda":
                 lnat = _legend_natural_height(
-                    contenido, wcol, typ, g(70.0)
+                    content, wcol, typ, g(70.0)
                 )
                 lnat = max(g(12.0), lnat)
                 items.append({
@@ -944,7 +944,7 @@ def _build_normalized(
     rows: list[dict] = []
     if fuentes_h > 0:
         row = _panel_row(
-            "fuentes", left, width, margin, margin + fuentes_h, contenido,
+            "fuentes", left, width, margin, margin + fuentes_h, content,
             typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
@@ -967,7 +967,7 @@ def _build_normalized(
             )
             y0 = cart_bottom + (band_h - h) / 2.0
             row = _panel_row(
-                ident, xcol, wcol, y0, y0 + h, contenido, typ,
+                ident, xcol, wcol, y0, y0 + h, content, typ,
                 fuentes_lineas=fuentes_lines,
             )
             if row is not None:
@@ -978,7 +978,7 @@ def _build_normalized(
             h = max(1.0, heights[it["id"]])
             y0, y1 = y - h, y
             row = _panel_row(
-                it["id"], xcol, wcol, y0, y1, contenido, typ,
+                it["id"], xcol, wcol, y0, y1, content, typ,
                 fuentes_lineas=fuentes_lines,
             )
             if row is not None:
@@ -989,7 +989,7 @@ def _build_normalized(
     if has_title:
         title_y0 = stack_top + gap
         title_y1 = title_y0 + title_h
-        zonas["banda_titulo"] = {
+        zones["banda_titulo"] = {
             "x": left, "y": title_y0, "w": width, "h": title_h,
             "estilo": "banda",
         }
@@ -998,11 +998,11 @@ def _build_normalized(
         map_bottom = stack_top + collar
     if map_top - map_bottom < 20.0:
         map_bottom = max(margin, map_top - 20.0)
-    zonas["mapa_principal"] = {
+    zones["mapa_principal"] = {
         "x": left, "y": map_bottom, "w": width, "h": map_top - map_bottom,
     }
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": width, "top": cart_top, "bottom": cart_bottom,
             "gap": gap, "filas": rows, "responsiva": True,
             "tolerante": True, "plantilla": "normalized",
@@ -1011,10 +1011,10 @@ def _build_normalized(
     return {
         "formato": fmt,
         "plantilla": "normalized",
-        "orientacion": orientacion,
+        "orientacion": orientation,
         "pagina_mm": (page_w, page_h),
         "margen": margin,
-        "zonas": zonas,
+        "zonas": zones,
     }
 
 
@@ -1023,7 +1023,7 @@ def _build_normalized(
 # ---------------------------------------------------------------------------
 
 
-def _sidebar_specs(c: dict, contenido: dict, panel_w: float, typ: float,
+def _sidebar_specs(c: dict, content: dict, panel_w: float, typ: float,
                    g, s: float, landscape: bool) -> list[dict]:
     specs: list[dict] = []
     if c["logo"]:
@@ -1038,7 +1038,7 @@ def _sidebar_specs(c: dict, contenido: dict, panel_w: float, typ: float,
             "min": g(38.5) if landscape else g(40.0), "flex": True,
         })
     if c["datos"]:
-        nat_datos = _data_height(int(contenido.get("n_datos", 3)), typ)
+        nat_datos = _data_height(int(content.get("n_datos", 3)), typ)
         specs.append({
             "id": "datos", "nat": nat_datos,
             "min": _data_height(2, typ), "flex": True,
@@ -1051,7 +1051,7 @@ def _sidebar_specs(c: dict, contenido: dict, panel_w: float, typ: float,
         })
     if c["fuentes"]:
         nat_f, lineas_f = _sources_height(
-            contenido.get("fuentes") or "", panel_w, typ, max_lines=4
+            content.get("fuentes") or "", panel_w, typ, max_lines=4
         )
         specs.append({
             "id": "fuentes", "nat": max(g(6.0), nat_f),
@@ -1066,7 +1066,7 @@ def _allocate_sidebar(
     panel_h: float,
     typ: float,
     gap_base: float,
-    contenido: dict,
+    content: dict,
     *,
     landscape: bool,
 ) -> tuple[dict[str, float], float, dict[str, object]]:
@@ -1107,20 +1107,20 @@ def _allocate_sidebar(
     if "leyenda" in by_id and extra > 0:
         sp = by_id["leyenda"]
         max_h = heights["leyenda"] + extra
-        plan = planificar_leyenda(
-            int(contenido.get("n_leyenda", 0)),
-            ancho_panel=panel_w,
-            alto_panel=max_h,
+        plan = plan_legend(
+            int(content.get("n_leyenda", 0)),
+            panel_width=panel_w,
+            panel_height=max_h,
             typ=typ,
-            ancho_etiqueta=_legend_label_width(
-                contenido.get("filas_leyenda") or [], typ
+            label_width=_legend_label_width(
+                content.get("filas_leyenda") or [], typ
             ),
-            ancho_rango=_legend_range_width(
-                contenido.get("filas_leyenda") or [], typ
+            range_width=_legend_range_width(
+                content.get("filas_leyenda") or [], typ
             ),
-            tolerante=True,
+            tolerant=True,
         )
-        take = max(0.0, min(extra, plan.alto_usado - heights["leyenda"]))
+        take = max(0.0, min(extra, plan.used_height - heights["leyenda"]))
         heights["leyenda"] += take
         extra -= take
     # Give notes and sources their natural (unclipped) height before
@@ -1149,18 +1149,18 @@ def _allocate_sidebar(
         gap_final = gap_base + add
 
     if "leyenda" in by_id:
-        plan = planificar_leyenda(
-            int(contenido.get("n_leyenda", 0)),
-            ancho_panel=panel_w,
-            alto_panel=heights["leyenda"],
+        plan = plan_legend(
+            int(content.get("n_leyenda", 0)),
+            panel_width=panel_w,
+            panel_height=heights["leyenda"],
             typ=typ,
-            ancho_etiqueta=_legend_label_width(
-                contenido.get("filas_leyenda") or [], typ
+            label_width=_legend_label_width(
+                content.get("filas_leyenda") or [], typ
             ),
-            ancho_rango=_legend_range_width(
-                contenido.get("filas_leyenda") or [], typ
+            range_width=_legend_range_width(
+                content.get("filas_leyenda") or [], typ
             ),
-            tolerante=True,
+            tolerant=True,
         )
         metas["plan_leyenda"] = plan.as_dict()
     if "fuentes" in by_id:
@@ -1169,37 +1169,37 @@ def _allocate_sidebar(
 
 
 def _build_sidebar_template(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    panel_pos: str,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    panel_position: str,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
-    es_poster = plantilla == "poster"
-    landscape = orientacion == "apaisado"
+    c = _filter_content(content, blocks)
+    es_poster = template == "poster"
+    landscape = orientation == "apaisado"
     margin = g(9.0 if es_poster else 7.0)
-    left = margin + margen_encuadernacion
+    left = margin + binding_margin
     right = page_w - margin
     bottom = margin
     top = page_h - margin
     width = max(40.0, right - left)
     height = max(40.0, top - bottom)
 
-    zonas: dict = {}
+    zones: dict = {}
     gap_col = g(4.0 if es_poster else 5.0)
     usable_w = max(20.0, width - gap_col)
     ratio_panel = 0.25 if es_poster else 0.30
     panel_w = usable_w * ratio_panel
     main_w = usable_w - panel_w
-    pos = normalizar_panel_pos(panel_pos)
+    pos = normalize_panel_position(panel_position)
     if pos == "derecha":
         main_x = left
         panel_x = left + main_w + gap_col
@@ -1208,27 +1208,27 @@ def _build_sidebar_template(
         main_x = left + panel_w + gap_col
 
     has_title = _has_title_block(c)
-    specs = _sidebar_specs(c, contenido, panel_w, typ, g, s, landscape)
+    specs = _sidebar_specs(c, content, panel_w, typ, g, s, landscape)
     has_sidebar = has_title or bool(specs)
 
     if not has_sidebar:
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": left, "y": bottom, "w": width, "h": height,
         }
         return {
-            "formato": fmt, "orientacion": orientacion,
+            "formato": fmt, "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     if es_poster:
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": main_x, "y": bottom, "w": main_w, "h": height,
         }
         if has_title:
             show_company = not c["logo"]
-            tit = _medir_titulo_panel(
-                contenido, panel_w - 2 * PANEL_PADDING_MM * typ, typ,
+            tit = _measure_panel_title(
+                content, panel_w - 2 * PANEL_PADDING_MM * typ, typ,
                 mostrar_empresa=show_company,
             )
             title_h = min(tit["height"], max(g(18.0), height * 0.55))
@@ -1236,7 +1236,7 @@ def _build_sidebar_template(
                 "x": panel_x, "y": top - title_h, "w": panel_w, "h": title_h,
                 "estilo": "panel", "render": tit, "altura_real": tit["height"],
             }
-            zonas["banda_titulo"] = title_zone
+            zones["banda_titulo"] = title_zone
             rows_top = top - title_h - (g(1.5) if specs else 0.0)
         else:
             rows_top = top
@@ -1244,70 +1244,70 @@ def _build_sidebar_template(
         rows_h = max(10.0, rows_top - rows_bottom)
         gap_base = g(2.4)
         heights, gap_final, metas = _allocate_sidebar(
-            specs, panel_w, rows_h, typ, gap_base, contenido,
+            specs, panel_w, rows_h, typ, gap_base, content,
             landscape=landscape,
         )
-        filas = _make_sidebar_rows(
-            specs, heights, metas, panel_x, panel_w, contenido, typ,
-            borde=False, fondo=False, poster=True,
+        rows = _make_sidebar_rows(
+            specs, heights, metas, panel_x, panel_w, content, typ,
+            stroke=False, fondo=False, poster=True,
         )
-        if filas:
+        if rows:
             alto_filas = sum(
-                float(f["h"]) for f in filas
-            ) + gap_final * max(0, len(filas) - 1)
+                float(f["h"]) for f in rows
+            ) + gap_final * max(0, len(rows) - 1)
             usado = (top - rows_top) + alto_filas
             if usado < height - g(10.0):
                 rows_bottom = top - usado
-            zonas["cajetin"] = {
+            zones["cajetin"] = {
                 "x": panel_x, "w": panel_w, "top": rows_top,
-                "bottom": rows_bottom, "gap": gap_final, "filas": filas,
+                "bottom": rows_bottom, "gap": gap_final, "filas": rows,
                 "sombra": True, "responsiva": True, "tolerante": True,
-                "plantilla": plantilla, "estilo_panel": "editorial",
+                "plantilla": template, "estilo_panel": "editorial",
             }
-        panel_bottom = rows_bottom if filas else (top - title_h)
-        zonas["panel_lateral"] = {
+        panel_bottom = rows_bottom if rows else (top - title_h)
+        zones["panel_lateral"] = {
             "x": panel_x, "y": panel_bottom,
             "w": panel_w, "h": top - panel_bottom,
             "fondo": True, "borde": True,
         }
         return {
-            "formato": fmt, "orientacion": orientacion,
+            "formato": fmt, "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     # Classic "default": title band above the map, sidebar as separate cards.
     title_h = g(12.0) if has_title else 0.0
     if has_title:
-        zonas["banda_titulo"] = {
+        zones["banda_titulo"] = {
             "x": main_x, "y": top - title_h, "w": main_w, "h": title_h,
             "estilo": "banda",
         }
     map_top = top - title_h - (g(3.0) if has_title else 0.0)
-    zonas["mapa_principal"] = {
+    zones["mapa_principal"] = {
         "x": main_x, "y": bottom, "w": main_w,
         "h": max(20.0, map_top - bottom),
     }
     gap_base = g(3.0)
     rows_h = max(10.0, height)
     heights, gap_final, metas = _allocate_sidebar(
-        specs, panel_w, rows_h, typ, gap_base, contenido,
+        specs, panel_w, rows_h, typ, gap_base, content,
         landscape=landscape,
     )
-    filas = _make_sidebar_rows(
-        specs, heights, metas, panel_x, panel_w, contenido, typ,
-        borde=True, fondo=True, poster=False,
+    rows = _make_sidebar_rows(
+        specs, heights, metas, panel_x, panel_w, content, typ,
+        stroke=True, fondo=True, poster=False,
     )
-    if filas:
-        zonas["cajetin"] = {
+    if rows:
+        zones["cajetin"] = {
             "x": panel_x, "w": panel_w, "top": top, "bottom": bottom,
-            "gap": gap_final, "filas": filas, "sombra": False,
-            "responsiva": True, "tolerante": True, "plantilla": plantilla,
+            "gap": gap_final, "filas": rows, "sombra": False,
+            "responsiva": True, "tolerante": True, "plantilla": template,
             "estilo_panel": "tecnico",
         }
     return {
-        "formato": fmt, "orientacion": orientacion,
-        "pagina_mm": (page_w, page_h), "margen": margin, "zonas": zonas,
+        "formato": fmt, "orientacion": orientation,
+        "pagina_mm": (page_w, page_h), "margen": margin, "zonas": zones,
     }
 
 
@@ -1317,51 +1317,51 @@ def _make_sidebar_rows(
     metas: dict[str, object],
     panel_x: float,
     panel_w: float,
-    contenido: dict,
+    content: dict,
     typ: float,
     *,
-    borde: bool,
+    stroke: bool,
     fondo: bool,
     poster: bool,
 ) -> list[dict]:
-    filas: list[dict] = []
+    rows: list[dict] = []
     for sp in specs:
         rid = sp["id"]
         h = float(heights.get(rid, sp["min"]))
-        fila: dict = {
+        row: dict = {
             "id": rid, "h": h, "x": panel_x, "w": panel_w,
-            "borde": borde, "fondo": fondo,
+            "borde": stroke, "fondo": fondo,
         }
         if rid == "norte_escala":
             pass
         elif rid == "leyenda":
-            fila["titulo"] = "LEYENDA"
-            fila["extra"] = {
+            row["titulo"] = "LEYENDA"
+            row["extra"] = {
                 "inicio": ROW_TOP_MM * typ,
                 "largo_fila": LEGEND_ROW_MM * typ,
                 "plan": metas.get("plan_leyenda"),
             }
         elif rid == "datos":
-            fila["titulo"] = "DATOS DEL PLANO"
-            fila["extra"] = {
+            row["titulo"] = "DATOS DEL PLANO"
+            row["extra"] = {
                 "inicio": ROW_TOP_MM * typ,
                 "largo_fila": DATA_ROW_MM * typ,
                 "compacidad": True,
             }
         elif rid == "situacion":
-            fila["titulo"] = "SITUACIÓN 1:{escala}"
+            row["titulo"] = "SITUACIÓN 1:{escala}"
         elif rid == "notas":
-            fila["titulo"] = "NOTAS"
-            fila["extra"] = {
+            row["titulo"] = "NOTAS"
+            row["extra"] = {
                 "inicio": ROW_TOP_MM * typ,
                 "largo_fila": 3.7 * typ,
                 "compacidad": True,
             }
         elif rid == "fuentes":
-            fila["ancla"] = "bottom"
-            fila["extra"] = {"max_lineas": metas.get("fuentes_lineas", 2)}
-        filas.append(fila)
-    return filas
+            row["ancla"] = "bottom"
+            row["extra"] = {"max_lineas": metas.get("fuentes_lineas", 2)}
+        rows.append(row)
+    return rows
 
 
 # ---------------------------------------------------------------------------
@@ -1370,36 +1370,36 @@ def _make_sidebar_rows(
 
 
 def _build_vertical_normalized(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
+    c = _filter_content(content, blocks)
     margin = g(7.0)
-    left = margin + margen_encuadernacion
+    left = margin + binding_margin
     right = page_w - margin
     width = max(40.0, right - left)
     top = page_h - margin
     bottom = margin
     content_h = top - bottom
 
-    zonas: dict = {}
+    zones: dict = {}
     if _has_no_blocks(c):
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": left, "y": bottom, "w": width, "h": content_h,
         }
         return {
-            "formato": fmt, "orientacion": orientacion,
+            "formato": fmt, "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     gap = g(2.8)
@@ -1410,7 +1410,7 @@ def _build_vertical_normalized(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
+            content.get("fuentes") or "", width, typ, max_lines=2
         )
         fuentes_h = min(max(g(5.5), fuentes_h), g(9.0))
 
@@ -1463,7 +1463,7 @@ def _build_vertical_normalized(
         })
     if "datos" in left_ids:
         nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ), g(58.0)
+            _data_height(int(content.get("n_datos", 3)), typ), g(58.0)
         )
         left_items.append({
             "id": "datos", "nat": nat_datos, "min": g(16.0), "flex": True,
@@ -1473,7 +1473,7 @@ def _build_vertical_normalized(
     right_items: list[dict] = []
     if "leyenda" in right_ids:
         legend_nat = _legend_natural_height(
-            contenido, right_w, typ, g(58.0)
+            content, right_w, typ, g(58.0)
         )
         legend_nat = max(g(12.0), legend_nat)
         right_items.append({
@@ -1527,7 +1527,7 @@ def _build_vertical_normalized(
     rows: list[dict] = []
     if fuentes_h > 0:
         row = _panel_row(
-            "fuentes", left, width, margin, margin + fuentes_h, contenido,
+            "fuentes", left, width, margin, margin + fuentes_h, content,
             typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
@@ -1541,7 +1541,7 @@ def _build_vertical_normalized(
         if has_left:
             l_rows, _, _ = _place_stack(
                 left_items, left_x, left_w, band_top, band_bottom, g_fixed,
-                contenido, typ, fuentes_lineas=fuentes_lines,
+                content, typ, fuentes_lineas=fuentes_lines,
             )
             rows.extend(l_rows)
         # Right column
@@ -1558,21 +1558,21 @@ def _build_vertical_normalized(
                 y0, y1 = y - h, y
                 if rid == "leyenda":
                     row = _panel_row(
-                        "leyenda", right_x, right_w, y0, y1, contenido,
+                        "leyenda", right_x, right_w, y0, y1, content,
                         typ, fuentes_lineas=fuentes_lines,
                     )
                     if row is not None:
                         rows.append(row)
                 elif rid == "notas":
                     row = _panel_row(
-                        "notas", right_x, right_w, y0, y1, contenido, typ,
+                        "notas", right_x, right_w, y0, y1, content, typ,
                         fuentes_lineas=fuentes_lines,
                     )
                     if row is not None:
                         rows.append(row)
                 elif rid == "bottom" and has_situ:
                     row_s = _panel_row(
-                        "situacion", right_x, right_w, y0, y1, contenido,
+                        "situacion", right_x, right_w, y0, y1, content,
                         typ, fuentes_lineas=fuentes_lines,
                     )
                     if row_s is not None:
@@ -1588,7 +1588,7 @@ def _build_vertical_normalized(
     if has_title:
         title_y0 = stack_top + (g_fixed if (has_panels or fuentes_h > 0) else 0.0)
         title_y1 = title_y0 + title_h
-        zonas["banda_titulo"] = {
+        zones["banda_titulo"] = {
             "x": left, "y": title_y0, "w": width, "h": title_h,
             "estilo": "banda",
         }
@@ -1596,22 +1596,22 @@ def _build_vertical_normalized(
     map_bottom = stack_top + collar
     if top - map_bottom < 20.0:
         map_bottom = max(margin, top - 20.0)
-    zonas["mapa_principal"] = {
+    zones["mapa_principal"] = {
         "x": left, "y": map_bottom, "w": width, "h": top - map_bottom,
     }
 
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": width,
             "top": caj_top, "bottom": margin,
             "gap": g_fixed, "filas": rows,
             "sombra": False, "responsiva": True, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "tecnico",
+            "plantilla": template, "estilo_panel": "tecnico",
         }
     return {
-        "formato": fmt, "orientacion": orientacion,
+        "formato": fmt, "orientacion": orientation,
         "pagina_mm": (page_w, page_h), "margen": margin,
-        "zonas": zonas,
+        "zonas": zones,
     }
 
 
@@ -1621,36 +1621,36 @@ def _build_vertical_normalized(
 
 
 def _build_vertical_poster(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
+    c = _filter_content(content, blocks)
     margin = g(8.5)
-    left = margin + margen_encuadernacion
+    left = margin + binding_margin
     right = page_w - margin
     width = max(40.0, right - left)
     top = page_h - margin
     bottom = margin
     content_h = top - bottom
 
-    zonas: dict = {}
+    zones: dict = {}
     if _has_no_blocks(c):
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": left, "y": bottom, "w": width, "h": content_h,
         }
         return {
-            "formato": fmt, "orientacion": orientacion,
+            "formato": fmt, "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     gap = g(3.0)
@@ -1658,8 +1658,8 @@ def _build_vertical_poster(
     has_title = _has_title_block(c)
     pad_title = g(4.5)
     tit = (
-        _medir_titulo_hero(
-            contenido, max(10.0, width - 2 * pad_title), typ, grande=True,
+        _measure_hero_title(
+            content, max(10.0, width - 2 * pad_title), typ, grande=True,
             mostrar_empresa=not c["logo"],
         )
         if has_title
@@ -1670,7 +1670,7 @@ def _build_vertical_poster(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
+            content.get("fuentes") or "", width, typ, max_lines=2
         )
         fuentes_h = min(max(g(5.5), fuentes_h), g(9.0))
 
@@ -1711,7 +1711,7 @@ def _build_vertical_poster(
 
     left_items: list[dict] = []
     if "leyenda" in left_ids:
-        legend_nat = _legend_natural_height(contenido, left_w, typ, g(62.0))
+        legend_nat = _legend_natural_height(content, left_w, typ, g(62.0))
         legend_nat = max(g(12.0), legend_nat)
         left_items.append({
             "id": "leyenda", "nat": legend_nat, "min": g(13.0),
@@ -1719,7 +1719,7 @@ def _build_vertical_poster(
         })
     if "datos" in left_ids:
         nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ), g(54.0)
+            _data_height(int(content.get("n_datos", 3)), typ), g(54.0)
         )
         left_items.append({
             "id": "datos", "nat": nat_datos, "min": g(16.0), "flex": True,
@@ -1776,7 +1776,7 @@ def _build_vertical_poster(
     # Top title hero.
     title_y0 = top - title_h
     if has_title:
-        zonas["banda_titulo"] = {
+        zones["banda_titulo"] = {
             "x": left, "y": title_y0, "w": width, "h": title_h,
             "estilo": "editorial", "render": tit,
         }
@@ -1787,7 +1787,7 @@ def _build_vertical_poster(
     y_cursor = margin
     if fuentes_h > 0:
         row = _panel_row(
-            "fuentes", left, width, margin, margin + fuentes_h, contenido,
+            "fuentes", left, width, margin, margin + fuentes_h, content,
             typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
@@ -1800,13 +1800,13 @@ def _build_vertical_poster(
         if has_left:
             l_rows, _, _ = _place_stack(
                 left_items, left_x, left_w, band_top, band_bottom, gap,
-                contenido, typ, fuentes_lineas=fuentes_lines,
+                content, typ, fuentes_lineas=fuentes_lines,
             )
             rows.extend(l_rows)
         if has_right:
             r_rows, _, _ = _place_stack(
                 right_items, right_x, right_w, band_top, band_bottom, gap,
-                contenido, typ, fuentes_lineas=fuentes_lines,
+                content, typ, fuentes_lineas=fuentes_lines,
             )
             rows.extend(r_rows)
         caj_top = band_top
@@ -1815,20 +1815,20 @@ def _build_vertical_poster(
         map_bottom = y_cursor + (gap if fuentes_h > 0 else 0.0) + collar
     if map_top - map_bottom < 20.0:
         map_bottom = max(margin, map_top - 20.0)
-    zonas["mapa_principal"] = {
+    zones["mapa_principal"] = {
         "x": left, "y": map_bottom, "w": width, "h": map_top - map_bottom,
     }
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": width, "top": caj_top, "bottom": margin,
             "gap": gap, "filas": rows, "sombra": True,
             "responsiva": True, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "editorial",
+            "plantilla": template, "estilo_panel": "editorial",
         }
     return {
-        "formato": fmt, "orientacion": orientacion,
+        "formato": fmt, "orientacion": orientation,
         "pagina_mm": (page_w, page_h), "margen": margin,
-        "zonas": zonas,
+        "zonas": zones,
     }
 
 
@@ -1839,36 +1839,36 @@ def _build_vertical_poster(
 
 
 def _build_vertical_commercial(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
+    c = _filter_content(content, blocks)
     margin = g(8.0)
-    left = margin + margen_encuadernacion
+    left = margin + binding_margin
     right = page_w - margin
     width = max(40.0, right - left)
     top = page_h - margin
     bottom = margin
     content_h = top - bottom
 
-    zonas: dict = {}
+    zones: dict = {}
     if _has_no_blocks(c):
-        zonas["mapa_principal"] = {
+        zones["mapa_principal"] = {
             "x": left, "y": bottom, "w": width, "h": content_h,
         }
         return {
-            "formato": fmt, "orientacion": orientacion,
+            "formato": fmt, "orientacion": orientation,
             "pagina_mm": (page_w, page_h), "margen": margin,
-            "zonas": zonas,
+            "zonas": zones,
         }
 
     gap = g(2.8)
@@ -1877,8 +1877,8 @@ def _build_vertical_commercial(
     pad_title = g(4.5)
     deco_w = g(18.0)
     tit = (
-        _medir_titulo_hero(
-            contenido, max(10.0, width - 2 * pad_title - deco_w), typ,
+        _measure_hero_title(
+            content, max(10.0, width - 2 * pad_title - deco_w), typ,
             grande=False, mostrar_empresa=not c["logo"],
         )
         if has_title
@@ -1889,7 +1889,7 @@ def _build_vertical_commercial(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
+            content.get("fuentes") or "", width, typ, max_lines=2
         )
         fuentes_h = min(max(g(5.5), fuentes_h), g(9.0))
 
@@ -1928,7 +1928,7 @@ def _build_vertical_commercial(
 
     left_items: list[dict] = []
     if "leyenda" in left_ids:
-        legend_nat = _legend_natural_height(contenido, left_w, typ, g(58.0))
+        legend_nat = _legend_natural_height(content, left_w, typ, g(58.0))
         legend_nat = max(g(12.0), legend_nat)
         left_items.append({
             "id": "leyenda", "nat": legend_nat, "min": g(13.0),
@@ -1936,7 +1936,7 @@ def _build_vertical_commercial(
         })
     if "datos" in left_ids:
         nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ), g(50.0)
+            _data_height(int(content.get("n_datos", 3)), typ), g(50.0)
         )
         left_items.append({
             "id": "datos", "nat": nat_datos, "min": g(16.0), "flex": True,
@@ -1996,7 +1996,7 @@ def _build_vertical_commercial(
 
     title_y0 = top - title_h
     if has_title:
-        zonas["banda_titulo"] = {
+        zones["banda_titulo"] = {
             "x": left, "y": title_y0, "w": width, "h": title_h,
             "estilo": "commercial", "render": tit,
         }
@@ -2006,7 +2006,7 @@ def _build_vertical_commercial(
     y_cursor = margin
     if fuentes_h > 0:
         row = _panel_row(
-            "fuentes", left, width, margin, margin + fuentes_h, contenido,
+            "fuentes", left, width, margin, margin + fuentes_h, content,
             typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
@@ -2024,7 +2024,7 @@ def _build_vertical_commercial(
             notes_h = max(g(12.0), min(notes_h, band_h - main_min - gap))
             notes_row = _panel_row(
                 "notas", left, width, band_bottom, band_bottom + notes_h,
-                contenido, typ, fuentes_lineas=fuentes_lines,
+                content, typ, fuentes_lineas=fuentes_lines,
             )
             if notes_row is not None:
                 rows.append(notes_row)
@@ -2035,7 +2035,7 @@ def _build_vertical_commercial(
         if has_left:
             l_rows, _, _ = _place_stack(
                 left_items, left_x, left_w, main_top, main_bottom, gap,
-                contenido, typ, fuentes_lineas=fuentes_lines,
+                content, typ, fuentes_lineas=fuentes_lines,
             )
             rows.extend(l_rows)
         if has_right:
@@ -2050,14 +2050,14 @@ def _build_vertical_commercial(
                 if rid == "contact":
                     if c["logo"]:
                         l_row = _panel_row(
-                            "logo", right_x, right_w, y0, y1, contenido,
+                            "logo", right_x, right_w, y0, y1, content,
                             typ, fuentes_lineas=fuentes_lines,
                         )
                         if l_row is not None:
                             rows.append(l_row)
                 else:
                     row = _panel_row(
-                        rid, right_x, right_w, y0, y1, contenido, typ,
+                        rid, right_x, right_w, y0, y1, content, typ,
                         fuentes_lineas=fuentes_lines,
                     )
                     if row is not None:
@@ -2069,20 +2069,20 @@ def _build_vertical_commercial(
         map_bottom = y_cursor + (gap if fuentes_h > 0 else 0.0) + collar
     if map_top - map_bottom < 20.0:
         map_bottom = max(margin, map_top - 20.0)
-    zonas["mapa_principal"] = {
+    zones["mapa_principal"] = {
         "x": left, "y": map_bottom, "w": width, "h": map_top - map_bottom,
     }
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": width, "top": caj_top, "bottom": margin,
             "gap": gap, "filas": rows, "sombra": True,
             "responsiva": True, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "comercial",
+            "plantilla": template, "estilo_panel": "comercial",
         }
     return {
-        "formato": fmt, "orientacion": orientacion,
+        "formato": fmt, "orientacion": orientation,
         "pagina_mm": (page_w, page_h), "margen": margin,
-        "zonas": zonas,
+        "zonas": zones,
     }
 
 
@@ -2095,13 +2095,13 @@ ISO_MARGIN_OTHER_MM = 10.0
 
 
 def _iso_bounds(
-    page_w: float, page_h: float, margen_encuadernacion: float
+    page_w: float, page_h: float, binding_margin: float
 ) -> dict[str, float]:
     left = ISO_MARGIN_LEFT_MM
     right = page_w - ISO_MARGIN_OTHER_MM
     bottom = ISO_MARGIN_OTHER_MM
     top = page_h - ISO_MARGIN_OTHER_MM
-    content_left = left + margen_encuadernacion
+    content_left = left + binding_margin
     if right - content_left < 40.0:
         raise LayoutError(
             "margen_encuadernacion demasiado grande para el ancho de pagina"
@@ -2122,7 +2122,7 @@ def _iso_bounds(
 
 def _iso_meta(
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     bounds: dict[str, float],
@@ -2132,7 +2132,7 @@ def _iso_meta(
     return {
         "familia": familia,
         "formato": fmt,
-        "orientacion": orientacion,
+        "orientacion": orientation,
         "marco": {
             "x": bounds["frame_x"],
             "y": bounds["frame_y"],
@@ -2149,7 +2149,7 @@ def _iso_meta(
     }
 
 
-def _iso_tb_height(fmt: str) -> float:
+def _iso_title_block_height(fmt: str) -> float:
     return 44.0 if fmt == "A4" else 50.0
 
 
@@ -2160,7 +2160,7 @@ def _iso_place_items(
     top: float,
     bottom: float,
     gap: float,
-    contenido: dict,
+    content: dict,
     typ: float,
     *,
     fuentes_lineas: int = 2,
@@ -2179,7 +2179,7 @@ def _iso_place_items(
         )
         y0 = bottom + (top - bottom - h) / 2.0
         row = _panel_row(
-            ident, x, w, y0, y0 + h, contenido, typ,
+            ident, x, w, y0, y0 + h, content, typ,
             fuentes_lineas=fuentes_lineas,
         )
         if row is not None:
@@ -2191,7 +2191,7 @@ def _iso_place_items(
         h = max(1.0, heights[ident])
         y0, y1 = y - h, y
         row = _panel_row(
-            ident, x, w, y0, y1, contenido, typ,
+            ident, x, w, y0, y1, content, typ,
             fuentes_lineas=fuentes_lineas,
         )
         if row is not None:
@@ -2200,15 +2200,15 @@ def _iso_place_items(
     return rows
 
 
-def _iso_need(items: list[dict], which: str, gap: float) -> float:
+def _iso_needed_height(items: list[dict], which: str, gap: float) -> float:
     if not items:
         return 0.0
     return sum(float(it[which]) for it in items) + gap * (len(items) - 1)
 
 
-def _iso_contenido_columns(
+def _iso_content_columns(
     c: dict,
-    contenido: dict,
+    content: dict,
     typ: float,
     g,
     *,
@@ -2227,7 +2227,7 @@ def _iso_contenido_columns(
         })
     if include_datos and c["datos"]:
         nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ),
+            _data_height(int(content.get("n_datos", 3)), typ),
             g(48.0),
         )
         datos_items.append({
@@ -2265,51 +2265,51 @@ def _iso_contenido_columns(
     return datos_items, contenido_items, apoyo_items
 
 
-def _iso_legend_natural(
-    contenido: dict, width: float, typ: float, cap: float
+def _iso_legend_natural_height(
+    content: dict, width: float, typ: float, cap: float
 ) -> float:
-    filas = contenido.get("filas_leyenda") or []
-    n = int(contenido.get("n_leyenda") or len(filas))
+    rows = content.get("filas_leyenda") or []
+    n = int(content.get("n_leyenda") or len(rows))
     if n <= 0:
         return 0.0
-    plan = planificar_leyenda(
+    plan = plan_legend(
         n,
-        ancho_panel=max(4.0, width),
-        alto_panel=max(8.0, cap),
+        panel_width=max(4.0, width),
+        panel_height=max(8.0, cap),
         typ=typ,
-        ancho_etiqueta=_legend_label_width(filas, typ),
-        ancho_rango=_legend_range_width(filas, typ),
-        tolerante=True,
+        label_width=_legend_label_width(rows, typ),
+        range_width=_legend_range_width(rows, typ),
+        tolerant=True,
     )
-    return float(plan.alto_usado)
+    return float(plan.used_height)
 
 
 def _build_iso_normalized_horizontal(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
-    b = _iso_bounds(page_w, page_h, margen_encuadernacion)
+    c = _filter_content(content, blocks)
+    b = _iso_bounds(page_w, page_h, binding_margin)
     left, right, bottom, top = b["left"], b["right"], b["bottom"], b["top"]
     width, height = b["width"], b["height"]
     gap = g(2.8)
     collar = g(4.0)
-    tb_h_min = _iso_tb_height(fmt)
+    tb_h_min = _iso_title_block_height(fmt)
     tb_w = min(180.0, max(90.0, width * 0.50))
     tb_x = right - tb_w
     panel_w = max(30.0, tb_x - gap - left)
 
-    datos_items, contenido_items, apoyo_items = _iso_contenido_columns(
-        c, contenido, typ, g,
+    datos_items, contenido_items, apoyo_items = _iso_content_columns(
+        c, content, typ, g,
         include_logo=True,
         include_situacion=True,
         include_norte=True,
@@ -2325,7 +2325,7 @@ def _build_iso_normalized_horizontal(
             if it["id"] == "leyenda":
                 lnat = max(
                     g(12.0),
-                    _iso_legend_natural(contenido, wcol_guess, typ, g(62.0)),
+                    _iso_legend_natural_height(content, wcol_guess, typ, g(62.0)),
                 )
                 it["nat"] = lnat
                 it["max"] = min(g(70.0), lnat * 1.3 + g(4.0))
@@ -2351,8 +2351,8 @@ def _build_iso_normalized_horizontal(
             if it["id"] == "leyenda":
                 lnat = max(
                     g(12.0),
-                    _iso_legend_natural(
-                        contenido, widths[name], typ, g(62.0)
+                    _iso_legend_natural_height(
+                        content, widths[name], typ, g(62.0)
                     ),
                 )
                 it["nat"] = lnat
@@ -2370,17 +2370,17 @@ def _build_iso_normalized_horizontal(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", panel_w, typ, max_lines=2
+            content.get("fuentes") or "", panel_w, typ, max_lines=2
         )
         fuentes_h = max(g(6.0), fuentes_h)
     fuentes_block = (fuentes_h + gap) if fuentes_h > 0 else 0.0
 
     band_nat = max(
-        (_iso_need(items, "nat", gap) for _, items, _, _ in col_specs),
+        (_iso_needed_height(items, "nat", gap) for _, items, _, _ in col_specs),
         default=0.0,
     ) + fuentes_block
     band_min = max(
-        (_iso_need(items, "min", gap) for _, items, _, _ in col_specs),
+        (_iso_needed_height(items, "min", gap) for _, items, _, _ in col_specs),
         default=0.0,
     ) + fuentes_block
     min_map_h = max(g(60.0), 0.52 * height)
@@ -2392,7 +2392,7 @@ def _build_iso_normalized_horizontal(
     if fuentes_h > 0:
         row = _panel_row(
             "fuentes", left, panel_w, bottom, bottom + fuentes_h,
-            contenido, typ, fuentes_lineas=fuentes_lines,
+            content, typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
             rows.append(row)
@@ -2402,59 +2402,59 @@ def _build_iso_normalized_horizontal(
         rows.extend(
             _iso_place_items(
                 items, col_x[name], widths[name], cols_top, cols_bottom,
-                gap, contenido, typ, fuentes_lineas=fuentes_lines,
+                gap, content, typ, fuentes_lineas=fuentes_lines,
             )
         )
 
     map_bottom = bottom + band_h + collar
     if top - map_bottom < 20.0:
         map_bottom = max(bottom, top - 20.0)
-    zonas: dict = {
+    zones: dict = {
         "mapa_principal": {
             "x": left, "y": map_bottom, "w": width, "h": top - map_bottom,
         },
     }
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": panel_w, "top": cols_top,
             "bottom": bottom, "gap": gap, "filas": rows,
             "sombra": False, "responsiva": False, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "iso",
+            "plantilla": template, "estilo_panel": "iso",
         }
     tb = {"x": tb_x, "y": bottom, "w": tb_w, "h": band_h}
     return {
         "formato": fmt,
-        "plantilla": plantilla,
-        "orientacion": orientacion,
+        "plantilla": template,
+        "orientacion": orientation,
         "pagina_mm": (page_w, page_h),
         "margen": ISO_MARGIN_OTHER_MM,
-        "zonas": zonas,
+        "zonas": zones,
         "iso": _iso_meta(
-            fmt, orientacion, page_w, page_h, b, tb, "normalized"
+            fmt, orientation, page_w, page_h, b, tb, "normalized"
         ),
     }
 
 
 def _build_iso_normalized_vertical(
-    plantilla: str,
+    template: str,
     fmt: str,
-    orientacion: str,
+    orientation: str,
     page_w: float,
     page_h: float,
     s: float,
     typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
+    content: dict,
+    blocks: Blocks,
+    binding_margin: float,
 ) -> dict:
     g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
-    b = _iso_bounds(page_w, page_h, margen_encuadernacion)
+    c = _filter_content(content, blocks)
+    b = _iso_bounds(page_w, page_h, binding_margin)
     left, right, bottom, top = b["left"], b["right"], b["bottom"], b["top"]
     width, height = b["width"], b["height"]
     gap = g(3.0)
     collar = g(4.0)
-    tb_h = _iso_tb_height(fmt)
+    tb_h = _iso_title_block_height(fmt)
     tb_w = min(180.0, max(95.0, width * 0.72))
     tb_x = right - tb_w
     strip_w = max(22.0, tb_x - gap - left)
@@ -2472,7 +2472,7 @@ def _build_iso_normalized_vertical(
         })
     rows = _iso_place_items(
         strip_items, left, strip_w, bottom + tb_h, bottom,
-        gap, contenido, typ,
+        gap, content, typ,
     )
 
     # Upper band: left column (data/legend/notes), right column (locator).
@@ -2481,7 +2481,7 @@ def _build_iso_normalized_vertical(
     left_items: list[dict] = []
     if c["datos"]:
         nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ), g(46.0)
+            _data_height(int(content.get("n_datos", 3)), typ), g(46.0)
         )
         left_items.append({
             "id": "datos", "nat": max(g(12.0), nat_datos),
@@ -2528,7 +2528,7 @@ def _build_iso_normalized_vertical(
         if it["id"] == "leyenda":
             lnat = max(
                 g(12.0),
-                _iso_legend_natural(contenido, left_w, typ, g(64.0)),
+                _iso_legend_natural_height(content, left_w, typ, g(64.0)),
             )
             it["nat"] = lnat
             it["max"] = min(g(72.0), lnat * 1.3 + g(4.0))
@@ -2544,18 +2544,18 @@ def _build_iso_normalized_vertical(
     fuentes_lines = 0
     if c["fuentes"]:
         fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
+            content.get("fuentes") or "", width, typ, max_lines=2
         )
         fuentes_h = min(max(g(6.0), fuentes_h), g(9.0))
     fuentes_block = (fuentes_h + gap) if fuentes_h > 0 else 0.0
 
     upper_nat = max(
-        _iso_need(left_items, "nat", gap),
-        _iso_need(right_items, "nat", gap),
+        _iso_needed_height(left_items, "nat", gap),
+        _iso_needed_height(right_items, "nat", gap),
     )
     upper_min = max(
-        _iso_need(left_items, "min", gap),
-        _iso_need(right_items, "min", gap),
+        _iso_needed_height(left_items, "min", gap),
+        _iso_needed_height(right_items, "min", gap),
     )
     min_map = max(g(72.0), 0.34 * height)
     upper_cap = max(
@@ -2571,7 +2571,7 @@ def _build_iso_normalized_vertical(
         rows.extend(
             _iso_place_items(
                 left_items, left_x, left_w, upper_bottom + upper_h,
-                upper_bottom, gap, contenido, typ,
+                upper_bottom, gap, content, typ,
                 fuentes_lineas=fuentes_lines,
             )
         )
@@ -2579,7 +2579,7 @@ def _build_iso_normalized_vertical(
         rows.extend(
             _iso_place_items(
                 right_items, right_x, right_w, upper_bottom + upper_h,
-                upper_bottom, gap, contenido, typ,
+                upper_bottom, gap, content, typ,
                 fuentes_lineas=fuentes_lines,
             )
         )
@@ -2587,35 +2587,35 @@ def _build_iso_normalized_vertical(
     if fuentes_h > 0:
         row = _panel_row(
             "fuentes", left, width, fuentes_y, fuentes_y + fuentes_h,
-            contenido, typ, fuentes_lineas=fuentes_lines,
+            content, typ, fuentes_lineas=fuentes_lines,
         )
         if row is not None:
             rows.append(row)
     map_bottom = fuentes_y + fuentes_block + collar
     if top - map_bottom < 20.0:
         map_bottom = max(bottom, top - 20.0)
-    zonas: dict = {
+    zones: dict = {
         "mapa_principal": {
             "x": left, "y": map_bottom, "w": width, "h": top - map_bottom,
         },
     }
     if rows:
-        zonas["cajetin"] = {
+        zones["cajetin"] = {
             "x": left, "w": width, "top": fuentes_y + fuentes_h,
             "bottom": bottom, "gap": gap, "filas": rows,
             "sombra": False, "responsiva": False, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "iso",
+            "plantilla": template, "estilo_panel": "iso",
         }
     tb = {"x": tb_x, "y": bottom, "w": tb_w, "h": tb_h}
     return {
         "formato": fmt,
-        "plantilla": plantilla,
-        "orientacion": orientacion,
+        "plantilla": template,
+        "orientacion": orientation,
         "pagina_mm": (page_w, page_h),
         "margen": ISO_MARGIN_OTHER_MM,
-        "zonas": zonas,
+        "zonas": zones,
         "iso": _iso_meta(
-            fmt, orientacion, page_w, page_h, b, tb, "normalized"
+            fmt, orientation, page_w, page_h, b, tb, "normalized"
         ),
     }
 
@@ -2627,110 +2627,110 @@ def _build_iso_normalized_vertical(
 
 def build_layout(
     template: str,
-    formato: str | None = None,
-    orientacion: str | None = None,
-    bloques: object = None,
-    contenido: dict | None = None,
-    panel_pos: str | None = "right",
-    margen_encuadernacion: float = 0.0,
+    format: str | None = None,
+    orientation: str | None = None,
+    blocks: object = None,
+    content: dict | None = None,
+    panel_position: str | None = "right",
+    binding_margin: float = 0.0,
     iso_norm: bool = False,
 ) -> dict:
     """Build the deterministic layout dictionary for a family template."""
-    plantilla = normalizar_plantilla(template)
+    template = normalize_template(template)
     if iso_norm:
         equivalente = {
             "normalized": "iso_normalized",
             "iso_normalized": "iso_normalized",
             "vertical_normalized": "vertical_iso_normalized",
             "vertical_iso_normalized": "vertical_iso_normalized",
-        }.get(plantilla)
+        }.get(template)
         if equivalente is None:
             raise LayoutError(
                 "iso_norm solo se aplica a normalized o iso-norm."
             )
-        plantilla = equivalente
-    fmt = (formato or FORMATO_POR_DEFECTO).upper()
-    orient_pedida = normalizar_orientacion(orientacion)
-    if plantilla in VERTICAL_TEMPLATES:
+        template = equivalente
+    fmt = (format or DEFAULT_FORMAT).upper()
+    orient_pedida = normalize_orientation(orientation)
+    if template in VERTICAL_TEMPLATES:
         if orient_pedida == "apaisado":
             raise LayoutError(
-                f"La plantilla '{plantilla}' es vertical (cajetin inferior); "
+                f"La plantilla '{template}' es vertical (cajetin inferior); "
                 "no admite orientacion horizontal. Usa 'normalized', "
                 "'poster' o 'iso-norm' para hojas apaisadas."
             )
-        orient = "vertical"
+        orientation = "vertical"
     else:
         if orient_pedida == "vertical":
-            plantilla = {
+            template = {
                 "normalized": "vertical_normalized",
                 "poster": "vertical_poster",
                 "default": "vertical_poster",
                 "iso_normalized": "vertical_iso_normalized",
-            }[plantilla]
-            orient = "vertical"
+            }[template]
+            orientation = "vertical"
         else:
-            orient = "apaisado"
+            orientation = "apaisado"
     try:
-        page_w, page_h = formato_pagina(fmt, orient)
-        scale = factor_formato(fmt, orient)
+        page_w, page_h = page_size(fmt, orientation)
+        scale = format_factor(fmt, orientation)
     except ValueError as exc:
         raise LayoutError(str(exc)) from exc
     typ = _typ_factor(page_w, page_h)
     try:
-        bloques_obj = Bloques.desde(bloques)
+        blocks_obj = Blocks.from_value(blocks)
     except (TypeError, ValueError) as exc:
         raise LayoutError(str(exc)) from exc
-    datos = _merge_contenido(contenido)
+    metadata = _merge_content(content)
     try:
-        margen_enc = float(margen_encuadernacion or 0.0)
+        binding_margin = float(binding_margin or 0.0)
     except (TypeError, ValueError) as exc:
         raise LayoutError("margen_encuadernacion debe ser numerico") from exc
-    if margen_enc < 0:
+    if binding_margin < 0:
         raise LayoutError("margen_encuadernacion no puede ser negativo")
-    if plantilla not in ISO_TEMPLATES:
+    if template not in ISO_TEMPLATES:
         margen_base = scale * (
-            9.0 if plantilla in ("poster", "vertical_poster")
-            else 8.5 if plantilla == "vertical_commercial"
+            9.0 if template in ("poster", "vertical_poster")
+            else 8.5 if template == "vertical_commercial"
             else 7.0
         )
-        if page_w - 2 * margen_base - margen_enc < 40.0:
+        if page_w - 2 * margen_base - binding_margin < 40.0:
             raise LayoutError(
                 "margen_encuadernacion demasiado grande para el ancho de "
                 "pagina"
             )
-    if plantilla == "normalized":
+    if template == "normalized":
         return _build_normalized(
-            fmt, orient, page_w, page_h, scale, typ, datos, bloques_obj,
-            margen_enc,
+            fmt, orientation, page_w, page_h, scale, typ, metadata, blocks_obj,
+            binding_margin,
         )
-    if plantilla in ("poster", "default"):
+    if template in ("poster", "default"):
         return _build_sidebar_template(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, panel_pos or "right", margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, panel_position or "right", binding_margin,
         )
-    if plantilla == "vertical_normalized":
+    if template == "vertical_normalized":
         return _build_vertical_normalized(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, binding_margin,
         )
-    if plantilla == "vertical_poster":
+    if template == "vertical_poster":
         return _build_vertical_poster(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, binding_margin,
         )
-    if plantilla == "vertical_commercial":
+    if template == "vertical_commercial":
         return _build_vertical_commercial(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, binding_margin,
         )
-    if plantilla == "iso_normalized":
+    if template == "iso_normalized":
         return _build_iso_normalized_horizontal(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, binding_margin,
         )
-    if plantilla == "vertical_iso_normalized":
+    if template == "vertical_iso_normalized":
         return _build_iso_normalized_vertical(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
+            template, fmt, orientation, page_w, page_h, scale, typ, metadata,
+            blocks_obj, binding_margin,
         )
     raise LayoutError(f"Plantilla desconocida: {template!r}")

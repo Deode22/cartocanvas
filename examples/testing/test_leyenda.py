@@ -1,34 +1,34 @@
 """Test: leyenda con todos los tipos de fila (rampa, color, texto)."""
 
-from _comun import RUSLE, plano_base, poligono_zona
+from _comun import RUSLE, plano_base, zone_polygon
 
 import cartocanvas as cc
 
 
 def main() -> None:
-    plano = plano_base(
+    map_obj = plano_base(
         "test_leyenda",
-        leyenda=cc.Leyenda(
-            titulo="LEYENDA DEL ESTUDIO",
-            entradas=[
-                cc.RasterRampa(
+        legend=cc.Legend(
+            title="LEYENDA DEL ESTUDIO",
+            entries=[
+                cc.RasterRamp(
                     RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
-                cc.Geometria(
-                    poligono_zona(),
-                    relleno="#3b6ea5", borde="#1f3864",
-                    etiqueta="Zona de estudio",
+                cc.Geometry(
+                    zone_polygon(),
+                    fill="#3b6ea5", stroke="#1f3864",
+                    label="Zona de estudio",
                 ),
-                cc.TextoLeyenda("Nota: datos simulados"),
-                cc.TextoLeyenda(
+                cc.LegendText("Nota: datos simulados"),
+                cc.LegendText(
                     "Clave: > 100 t/ha·año = critico", color="#a50026"
                 ),
             ],
         ),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
 
 
 if __name__ == "__main__":
