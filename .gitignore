@@ -25,6 +25,7 @@ coverage.xml
 # Generated outputs (examples and review galleries)
 examples/.cache/
 examples/output/
+examples/output_dist/
 output/
 output_esparraguera/
 *.pkl
