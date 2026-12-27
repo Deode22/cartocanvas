@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `CartoMap.iso_norm=True` upgrades `normalized` to `iso_normalized`; new
   `aprobador` and `tipo_documento` metadata fields feed the title block.
 
+### Fixed
+- Legend columns now reserve the full width of the widest label/range instead
+  of truncating with ellipses, and narrow ISO/panel layouts collapse to fewer
+  columns with compressed row pitch when needed.
+- Poster/normalized panels fit all metadata rows, notes and source lines by
+  prioritising natural heights for prose/sources and using compact metadata
+  row pitch; no `. +N` or ellipsis truncation on the published slope suite.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

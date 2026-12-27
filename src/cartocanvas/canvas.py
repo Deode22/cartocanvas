@@ -1666,7 +1666,7 @@ class CartoMap:
         cab = layout.cabecera_mm if zona.get("titulo") else 0.0
         extra_cfg = zona.get("extra") or {}
         paso_base = float(extra_cfg.get("largo_fila", layout.mm(4.1)))
-        min_pitch = layout.mm(2.7)
+        min_pitch = layout.mm(2.6)
         # First/last row centres inside the body area below the panel header.
         y_primera = h - cab - layout.mm(2.35)
         y_minima = layout.mm(2.35)
@@ -2106,18 +2106,29 @@ class CartoMap:
         if not texto:
             return
         pad = layout.mm(PANEL_PADDING_MM)
-        inicio, paso = self._metricas_fila(layout, zona)
         ancho = max(5.0, zona["w"] - 2 * pad)
         tam = layout.pt(TYPE_BODY_PT)
-        bottom = layout.mm(3.0)
-        capacidad = max(1, int((zona["h"] - inicio - bottom) / paso) + 1)
+        cab = layout.cabecera_mm if zona.get("titulo") else 0.0
+        top_pad = layout.mm(0.8)
+        bottom_pad = layout.mm(0.7)
+        y_top = zona["h"] - cab - top_pad
+        area_h = max(0.5, y_top - bottom_pad)
+        line_factor = 0.3528 * 1.08
+        line_h_ref = max(0.5, tam * line_factor)
+        capacidad = max(1, int(area_h / line_h_ref + 1e-9))
         lineas = envolver_texto(
             texto, ancho, tam, estilo.fuente_cuerpo,
             max_lines=min(10, capacidad), min_size=layout.pt(4.2),
         )
+        if not lineas:
+            return
+        line_h = lineas[0].size * line_factor
+        total_h = len(lineas) * line_h
+        # Keep the text block inside the note body below the panel header.
+        y_first = y_top - max(0.0, (area_h - total_h) / 2.0) - line_h / 2.0
         for i, linea in enumerate(lineas):
-            yy = zona["h"] - inicio - i * paso
-            if yy < pad - 1e-6:
+            yy = y_first - i * line_h
+            if yy < bottom_pad - line_h / 2.0:
                 break
             ax.text(
                 pad, yy, str(linea), fontsize=linea.size, va="center",
