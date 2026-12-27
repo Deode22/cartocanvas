@@ -17,6 +17,7 @@ import datetime
 import logging
 import math
 import os
+import re
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from typing import Any
@@ -216,10 +217,14 @@ class CartoMap:
     logo: str | None = None
     fuente_datos: str | None = None
     autor: str | None = None
+    aprobador: str | None = None
+    tipo_documento: str | None = None
     codigo_plano: str | None = None
     version: str | None = None
     fecha: str | None = None
     margen_encuadernacion: float = 0.0
+    # Upgrade normalized/poster layouts to the ISO 5457/7200 sheet variants.
+    iso_norm: bool = False
     # Optional override of the title card look; defaults to estilo.estilo_titulo
     estilo_titulo: EstiloTitulo | None = None
 
@@ -371,6 +376,7 @@ class CartoMap:
             contenido=contenido,
             panel_pos=self.panel_pos,
             margen_encuadernacion=self.margen_encuadernacion,
+            iso_norm=self.iso_norm,
         )
         self._layout = layout
         x0m, y0m, x1m, y1m = layout.zona_mm("mapa_principal")
@@ -429,6 +435,19 @@ class CartoMap:
             "%d/%m/%Y"
         )
         return f"{etiqueta} {hoy}"
+
+    def _fecha_iso(self) -> str:
+        """Issue date in ISO 8601 (YYYY-MM-DD) for ISO 7200 title blocks."""
+        if self.fecha is None:
+            return datetime.datetime.now(
+                datetime.timezone.utc
+            ).strftime("%Y-%m-%d")
+        texto = str(self.fecha).strip()
+        m = re.match(r"^(\d{1,2})/(\d{1,2})/(\d{4})$", texto)
+        if m:
+            dia, mes, anio = m.groups()
+            return f"{anio}-{int(mes):02d}-{int(dia):02d}"
+        return texto
 
     def _contar_filas_datos(self, bloques: Bloques) -> int:
         del bloques  # scale lives with the scale bar, not in the data table
@@ -587,6 +606,8 @@ class CartoMap:
             fig, layout, filas_cajetin, crs_obj, ext, escala, area,
             filas, leyenda, capas_situacion, estilo, e2, imagenes_wms,
         )
+        if layout.iso:
+            self._dibujar_iso(fig, layout, crs_obj, ext, escala, estilo)
         return fig
 
     @staticmethod
@@ -655,7 +676,7 @@ class CartoMap:
         """Optional soft drop shadow and backing plate behind the main map."""
         mx0, my0, mx1, my1 = layout.zona_mm("mapa_principal")
         offset = layout.mm(1.0)
-        if getattr(estilo, "sombra_placa", True):
+        if getattr(estilo, "sombra_placa", True) and not layout.iso:
             fig.patches.append(
                 Rectangle(
                     ((mx0 + offset) / layout.page_w,
@@ -1171,6 +1192,326 @@ class CartoMap:
                 facecolor=estilo.color_panel,
                 edgecolor="none",
                 zorder=0.9,
+            )
+        )
+
+    # -- ISO 5457 / ISO 7200 sheet furniture --------------------------------
+
+    @staticmethod
+    def _iso_line(fig, layout, x0, y0, x1, y1, *, width_mm: float,
+                  color: str, zorder: float = 32) -> None:
+        fig.lines.append(
+            plt.Line2D(
+                [x0 / layout.page_w, x1 / layout.page_w],
+                [y0 / layout.page_h, y1 / layout.page_h],
+                transform=fig.transFigure,
+                color=color,
+                lw=width_mm * 72.0 / 25.4,
+                solid_capstyle="butt",
+                clip_on=False,
+                zorder=zorder,
+            )
+        )
+
+    def _dibujar_iso(self, fig, layout, crs_obj, ext, escala, estilo) -> None:
+        """Draw ISO 5457 frame, centring marks, reference grid and ISO 7200
+        title block for the ``iso_*`` layout family."""
+        del ext
+        iso = layout.iso or {}
+        tb = iso.get("bloque_titulo")
+        if tb:
+            self._dibujar_bloque_iso(
+                fig, layout, tb, crs_obj, escala, estilo
+            )
+        marco = iso.get("marco")
+        if not marco:
+            return
+        x0 = float(marco["x"])
+        y0 = float(marco["y"])
+        x1 = x0 + float(marco["w"])
+        y1 = y0 + float(marco["h"])
+        color = estilo.color_texto
+        frame_lw = 0.7  # ISO 5457 continuous frame line width (mm)
+        rect_fig(
+            fig, x0, y0, x1, y1, fc="none", ec=color,
+            lw=frame_lw * 72.0 / 25.4, zorder=40,
+        )
+        fig.patches[-1].set_clip_on(False)
+
+        # Centring marks at the symmetry axes of the trimmed sheet: 10 mm
+        # beyond the drawing frame, same 0.7 mm line width as the frame.
+        mid_x = layout.page_w / 2.0
+        mid_y = layout.page_h / 2.0
+        self._iso_line(
+            fig, layout, mid_x, y1, mid_x, min(layout.page_h, y1 + 10.0),
+            width_mm=frame_lw, color=color, zorder=41,
+        )
+        self._iso_line(
+            fig, layout, mid_x, y0, mid_x, max(0.0, y0 - 10.0),
+            width_mm=frame_lw, color=color, zorder=41,
+        )
+        self._iso_line(
+            fig, layout, x0, mid_y, max(0.0, x0 - 10.0), mid_y,
+            width_mm=frame_lw, color=color, zorder=41,
+        )
+        self._iso_line(
+            fig, layout, x1, mid_y, min(layout.page_w, x1 + 10.0), mid_y,
+            width_mm=frame_lw, color=color, zorder=41,
+        )
+
+        self._dibujar_cuadricula_iso(
+            fig, layout, x0, y0, x1, y1, estilo
+        )
+
+    def _dibujar_cuadricula_iso(
+        self, fig, layout, x0, y0, x1, y1, estilo
+    ) -> None:
+        """ISO 5457 reference grid (fields around 50 mm, 3.5 mm labels)."""
+        iso = layout.iso or {}
+        width = x1 - x0
+        height = y1 - y0
+        if width <= 0 or height <= 0:
+            return
+        cols = max(1, math.ceil(width / 50.0))
+        rows = max(1, math.ceil(height / 50.0))
+        fw = width / cols
+        fh = height / rows
+        letras = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+        color = estilo.color_texto
+        # A4 sheets carry grid references on top and right only; larger
+        # formats number both horizontal sides and letter both vertical sides.
+        solo_a4 = str(iso.get("formato", layout.formato)).upper() == "A4"
+        lados_h = ("top",) if solo_a4 else ("top", "bottom")
+        lados_v = ("right",) if solo_a4 else ("left", "right")
+        fs = 3.5 / 0.72 * 72.0 / 25.4  # 3.5 mm character height
+        ticks = 4.0
+        tick_lw = 0.35
+        z = 42
+        for i in range(cols):
+            cx = x0 + (i + 0.5) * fw
+            texto = str(i + 1)
+            if "top" in lados_h:
+                fig.text(
+                    cx / layout.page_w, (layout.page_h - 5.0) / layout.page_h,
+                    texto, ha="center", va="center", fontsize=fs,
+                    color=color, family=estilo.fuente_cuerpo, zorder=z,
+                )
+            if "bottom" in lados_h:
+                fig.text(
+                    cx / layout.page_w, 5.0 / layout.page_h, texto,
+                    ha="center", va="center", fontsize=fs, color=color,
+                    family=estilo.fuente_cuerpo, zorder=z,
+                )
+        for i in range(1, cols):
+            tx = x0 + i * fw
+            if "top" in lados_h:
+                self._iso_line(
+                    fig, layout, tx, y1, tx, y1 + ticks,
+                    width_mm=tick_lw, color=color, zorder=z,
+                )
+            if "bottom" in lados_h:
+                self._iso_line(
+                    fig, layout, tx, y0, tx, y0 - ticks,
+                    width_mm=tick_lw, color=color, zorder=z,
+                )
+        for j in range(rows):
+            cy = y1 - (j + 0.5) * fh
+            texto = letras[j % len(letras)]
+            if "right" in lados_v:
+                fig.text(
+                    (layout.page_w - 5.0) / layout.page_w,
+                    cy / layout.page_h, texto, ha="center", va="center",
+                    fontsize=fs, color=color,
+                    family=estilo.fuente_cuerpo, zorder=z,
+                )
+            if "left" in lados_v:
+                fig.text(
+                    10.0 / layout.page_w, cy / layout.page_h, texto,
+                    ha="center", va="center", fontsize=fs, color=color,
+                    family=estilo.fuente_cuerpo, zorder=z,
+                )
+        for j in range(1, rows):
+            ty = y0 + j * fh
+            if "right" in lados_v:
+                self._iso_line(
+                    fig, layout, x1, ty, x1 + ticks, ty,
+                    width_mm=tick_lw, color=color, zorder=z,
+                )
+            if "left" in lados_v:
+                self._iso_line(
+                    fig, layout, x0, ty, x0 - ticks, ty,
+                    width_mm=tick_lw, color=color, zorder=z,
+                )
+
+    def _dibujar_bloque_iso(
+        self, fig, layout, tb, crs_obj, escala, estilo
+    ) -> None:
+        """Draw an ISO 7200 title block attached to the bottom-right corner."""
+        x0, y0 = float(tb["x"]), float(tb["y"])
+        w, h = float(tb["w"]), float(tb["h"])
+        if w <= 1.0 or h <= 1.0:
+            return
+        ax = layout.fig_axes(fig, x0, y0, x0 + w, y0 + h)
+        ax.set_zorder(36)
+        ax.axis("off")
+        ax.set_xlim(0.0, w)
+        ax.set_ylim(0.0, h)
+        ax.patch.set_visible(False)
+        color = estilo.color_texto
+        muted = estilo.color_muted
+        lw_thick = 0.7 * 72.0 / 25.4
+        lw_thin = 0.25 * 72.0 / 25.4
+        ax.add_patch(
+            Rectangle(
+                (0.0, 0.0), w, h, fc=estilo.color_panel, ec="none",
+                clip_on=False, zorder=-5,
+            )
+        )
+
+        def _line(xa, ya, xb, yb, lw=lw_thin):
+            ax.plot(
+                [xa, xb], [ya, yb], color=color, lw=lw,
+                solid_capstyle="butt", clip_on=False, zorder=3,
+            )
+
+        def _vline(x, ya, yb):
+            _line(x, ya, x, yb)
+
+        def _cell(xa, xb, ya, yb, rotulo, valor, *, title=False,
+                  bold=False, size=None, family=None):
+            if xb - xa < 0.5 or yb - ya < 0.5:
+                return
+            pad = min(layout.mm(0.9), (xb - xa) * 0.12)
+            fam = family or estilo.fuente_cuerpo
+            ax.text(
+                xa + pad, yb - pad,
+                str(traducir(rotulo, self.lang) or rotulo),
+                ha="left", va="top", fontsize=layout.pt(3.8),
+                color=muted, family=estilo.fuente_cuerpo,
+                clip_on=True, zorder=4,
+            )
+            texto = str(valor if valor not in (None, "") else "—")
+            ancho = max(1.0, xb - xa - 2.0 * pad)
+            if title:
+                lineas = envolver_texto(
+                    texto, ancho, layout.pt(8.0), fam, weight="bold",
+                    max_lines=2, min_size=layout.pt(5.0),
+                )
+                if not lineas:
+                    return
+                total_h = sum(
+                    ln.size * 0.3528 * 1.14 for ln in lineas
+                )
+                y_top = yb - pad - layout.pt(3.8) * 0.3528 * 1.25 - 0.4
+                y_cur = max(ya + pad + total_h, y_top)
+                for ln in lineas:
+                    alto = ln.size * 0.3528 * 1.14
+                    ax.text(
+                        xa + pad, y_cur - alto / 2.0, str(ln),
+                        ha="left", va="center", fontsize=ln.size,
+                        fontweight="bold", color=color, family=fam,
+                        clip_on=True, zorder=4,
+                    )
+                    y_cur -= alto
+                return
+            val_size = size or layout.pt(5.8)
+            ajustado = ajustar_texto(
+                texto, ancho, val_size, fam,
+                weight="bold" if bold else "normal",
+                min_size=layout.pt(3.4),
+            )
+            y_val = ya + max(layout.mm(1.0), (yb - ya) * 0.30)
+            ax.text(
+                xa + pad, y_val, str(ajustado), ha="left", va="center",
+                fontsize=ajustado.size,
+                fontweight="bold" if bold else "normal",
+                color=color, family=fam, clip_on=True, zorder=4,
+            )
+
+        propietario = self.empresa or self.autor or "CartoCanvas"
+        creador = self.autor or self.empresa or "CartoCanvas"
+        aprobador = (
+            self.aprobador or self.autor or self.empresa or "CartoCanvas"
+        )
+        tipo = self.tipo_documento or traducir(
+            "PLANO CARTOGRÁFICO", self.lang
+        ) or "CARTOGRAPHIC PLAN"
+        proyeccion = (
+            crs_mod.proyeccion_nombre(crs_obj) if crs_obj is not None else "—"
+        )
+        escala_txt = f"1:{formatear_entero(escala, self.lang)}"
+        if layout.orientacion == "apaisado":
+            orient_txt = "Landscape" if self.lang == "EN" else "Apaisado"
+        else:
+            orient_txt = "Portrait" if self.lang == "EN" else "Vertical"
+        papel = f"{layout.formato} · {orient_txt}"
+
+        # Row heights: title, ownership, identifying, administrative.
+        h1 = h * 0.30
+        h2 = h * 0.24
+        h3 = h * 0.23
+        y_a = h
+        y_b = y_a - h1
+        y_c = y_b - h2
+        y_d = y_c - h3
+
+        # Row 1: title + supplementary title.
+        xa = w * 0.62
+        _cell(
+            0.0, xa, y_b, y_a, "TÍTULO", self.titulo or "—",
+            title=True, family=estilo.fuente_titulos,
+        )
+        _cell(xa, w, y_b, y_a, "TÍTULO SUPLEMENTARIO", self.subtitulo)
+        _vline(xa, y_b, y_a)
+
+        # Row 2: legal owner, creator, approval person.
+        x1 = w * 0.44
+        x2 = w * 0.72
+        _cell(0.0, x1, y_c, y_b, "PROPIETARIO LEGAL", propietario)
+        _cell(x1, x2, y_c, y_b, "CREADO POR", creador)
+        _cell(x2, w, y_c, y_b, "APROBADO POR", aprobador)
+        _vline(x1, y_c, y_b)
+        _vline(x2, y_c, y_b)
+
+        # Row 3: identification, revision, date, sheet, language.
+        x1 = w * 0.30
+        x2 = w * 0.46
+        x3 = w * 0.70
+        x4 = w * 0.88
+        _cell(
+            0.0, x1, y_d, y_c, "NÚMERO DE IDENTIFICACIÓN",
+            self.codigo_plano or "—", size=layout.pt(5.4),
+        )
+        _cell(x1, x2, y_d, y_c, "ÍNDICE DE REVISIÓN", self.version or "—")
+        _cell(x2, x3, y_d, y_c, "FECHA DE EDICIÓN", self._fecha_iso())
+        _cell(x3, x4, y_d, y_c, "HOJA", "1 / 1")
+        _cell(x4, w, y_d, y_c, "IDIOMA", self.lang.lower())
+        for xv in (x1, x2, x3, x4):
+            _vline(xv, y_d, y_c)
+
+        # Row 4: document type, projection/CRS, scale, sheet size.
+        x1 = w * 0.28
+        x2 = w * 0.62
+        x3 = w * 0.80
+        _cell(0.0, x1, 0.0, y_d, "TIPO DE DOCUMENTO", tipo)
+        _cell(
+            x1, x2, 0.0, y_d, "PROYECCIÓN", proyeccion,
+            size=layout.pt(5.0),
+        )
+        _cell(x2, x3, 0.0, y_d, "ESCALA", escala_txt, bold=True)
+        _cell(x3, w, 0.0, y_d, "TAMAÑO / ORIENTACIÓN", papel)
+        for xv in (x1, x2, x3):
+            _vline(xv, 0.0, y_d)
+
+        # Horizontal separators.
+        _line(0.0, y_b, w, y_b)
+        _line(0.0, y_c, w, y_c)
+        _line(0.0, y_d, w, y_d)
+        # Title block outline (same heavy line weight as the sheet frame).
+        ax.add_patch(
+            Rectangle(
+                (0.0, 0.0), w, h, fill=False, ec=color,
+                lw=lw_thick, clip_on=False, zorder=5,
             )
         )
 

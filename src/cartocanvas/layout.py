@@ -213,6 +213,7 @@ class Layout:
     margen: float
     zonas: dict = field(default_factory=dict)
     plantilla: str = ""
+    iso: dict = field(default_factory=dict)
 
     @property
     def page_w(self) -> float:
@@ -258,13 +259,16 @@ class Layout:
         contenido: dict | None = None,
         panel_pos: str | None = "right",
         margen_encuadernacion: float = 0.0,
+        iso_norm: bool = False,
     ) -> Layout:
         """Load a built-in family template or an editable JSON layout.
 
         ``default``, ``normalized`` and ``poster`` accept any A4/A3 size and
         either orientation, plus block toggles and measured content for the
-        responsive layout engine. JSON layouts remain exact, format-specific
-        sheets for backwards compatibility.
+        responsive layout engine. ``iso_norm=True`` upgrades ``normalized`` and
+        ``poster`` to their ISO 5457/7200 sheet variants (``iso_normalized`` /
+        ``iso_poster``), also available directly by template name. JSON layouts
+        remain exact, format-specific sheets for backwards compatibility.
         """
         from .templates import es_plantilla
 
@@ -277,6 +281,12 @@ class Layout:
                 contenido=contenido,
                 panel_pos=panel_pos,
                 margen_encuadernacion=margen_encuadernacion,
+                iso_norm=iso_norm,
+            )
+        if iso_norm:
+            raise LayoutError(
+                "iso_norm solo se aplica a las plantillas integradas "
+                "normalized, poster o iso-norm."
             )
         ruta = os.path.join(
             os.path.dirname(__file__), "assets", "layouts", f"{nombre}.json"
@@ -310,6 +320,7 @@ class Layout:
             margen=datos.get("margen", 7.0),
             zonas=datos.get("zonas", {}),
             plantilla=nombre,
+            iso=datos.get("iso", {}),
         )
 
     @classmethod
@@ -323,6 +334,7 @@ class Layout:
         contenido: dict | None = None,
         panel_pos: str | None = "right",
         margen_encuadernacion: float = 0.0,
+        iso_norm: bool = False,
     ) -> Layout:
         from .templates import build_layout
 
@@ -334,6 +346,7 @@ class Layout:
             contenido=contenido,
             panel_pos=panel_pos,
             margen_encuadernacion=margen_encuadernacion,
+            iso_norm=iso_norm,
         )
         return cls(
             formato=datos["formato"],
@@ -342,6 +355,7 @@ class Layout:
             margen=datos["margen"],
             zonas=datos["zonas"],
             plantilla=datos.get("plantilla", nombre),
+            iso=datos.get("iso", {}),
         )
 
     def zona_mm(self, nombre: str) -> tuple[float, float, float, float]:
@@ -585,6 +599,7 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
 
     cajetin = layout.zonas.get("cajetin") or {}
     estilo_panel = cajetin.get("estilo_panel", "tecnico")
+    es_iso = estilo_panel == "iso"
 
     if zona.get("sombra"):
         offset = layout.mm(1.2)
@@ -604,8 +619,12 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
         ax.add_patch(
             Rectangle(
                 (0, 0), ancho, alto, fill=False,
-                ec=to_rgba(estilo.color_texto, 0.16),
-                lw=layout.pt(BORDER_PT * 0.85),
+                ec=to_rgba(
+                    estilo.color_texto, 0.55 if es_iso else 0.16
+                ),
+                lw=layout.pt(
+                    (BORDER_PT * 1.20) if es_iso else (BORDER_PT * 0.85)
+                ),
                 clip_on=False, zorder=10,
             )
         )
@@ -613,35 +632,49 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
     if zona.get("titulo") and alto > 0:
         alto_cab = min(layout.cabecera_mm, alto)
         pad = layout.mm(PANEL_PADDING_MM)
-        tint = 0.095 if estilo_panel == "comercial" else (
-            0.075 if estilo_panel == "editorial" else 0.06
-        )
-        ax.add_patch(
-            Rectangle(
-                (0, alto - alto_cab), ancho, alto_cab,
-                fc=to_rgba(estilo.color_corporativo, tint),
-                ec="none", clip_on=False, zorder=1,
+        tint = 0.0 if es_iso else (
+            0.095 if estilo_panel == "comercial" else (
+                0.075 if estilo_panel == "editorial" else 0.06
             )
         )
+        if tint > 0.0:
+            ax.add_patch(
+                Rectangle(
+                    (0, alto - alto_cab), ancho, alto_cab,
+                    fc=to_rgba(estilo.color_corporativo, tint),
+                    ec="none", clip_on=False, zorder=1,
+                )
+            )
         tab_w = min(layout.mm(1.15), ancho * 0.12)
         tab_color = (
             estilo.color_acento
             if estilo_panel in ("editorial", "comercial")
             else estilo.color_corporativo
         )
-        ax.add_patch(
-            Rectangle(
-                (0, alto - alto_cab), tab_w, alto_cab,
-                fc=tab_color, ec="none", clip_on=False, zorder=2,
+        if not es_iso:
+            ax.add_patch(
+                Rectangle(
+                    (0, alto - alto_cab), tab_w, alto_cab,
+                    fc=tab_color, ec="none", clip_on=False, zorder=2,
+                )
             )
-        )
+        else:
+            tab_w = 0.0
         ax.plot(
             [0, ancho], [alto - alto_cab, alto - alto_cab],
-            color=estilo.color_corporativo,
-            lw=layout.pt(PANEL_RULE_PT * (0.95 if estilo_panel == "editorial" else 0.75)),
+            color=(
+                estilo.color_texto if es_iso
+                else estilo.color_corporativo
+            ),
+            lw=layout.pt(
+                0.45 if es_iso
+                else PANEL_RULE_PT * (
+                    0.95 if estilo_panel == "editorial" else 0.75
+                )
+            ),
             solid_capstyle="butt", clip_on=False, zorder=2,
         )
-        text_x = pad + tab_w + layout.mm(0.8)
+        text_x = pad + tab_w + (0.0 if es_iso else layout.mm(0.8))
         texto = ajustar_texto(
             str(zona["titulo"]).upper(),
             max(1.0, ancho - text_x - pad),
@@ -658,7 +691,7 @@ def nueva_caja(fig, layout: Layout, zona: dict, *, estilo: Estilo):
             va="center",
             fontsize=texto.size,
             fontweight="bold",
-            color=estilo.color_corporativo,
+            color=estilo.color_texto if es_iso else estilo.color_corporativo,
             family=estilo.fuente_titulos,
             clip_on=True,
             zorder=3,
