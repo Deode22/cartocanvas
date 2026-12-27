@@ -4,52 +4,64 @@
   "pagina_mm": [210.0, 297.0],
   "margen": 7.0,
   "zonas": {
-    "banda_titulo": {"x": 10, "y": 275, "w": 190, "h": 12},
-    "mapa_principal": {"x": 10, "y": 148, "w": 190, "h": 125},
+    "banda_titulo": {"x": 10.0, "y": 275.0, "w": 190.0, "h": 12.0},
+    "mapa_principal": {"x": 10.0, "y": 100.0, "w": 190.0, "h": 171.0},
     "cajetin": {
-      "x": 10,
-      "w": 190,
-      "top": 136,
-      "bottom": 10,
-      "gap": 3,
+      "x": 10.0,
+      "w": 190.0,
+      "top": 77.0,
+      "bottom": 20.0,
+      "gap": 3.0,
       "filas": [
         {
           "id": "norte_escala",
-          "h": 12,
-          "borde": false,
-          "ancla": "top"
+          "y0": 80.0,
+          "y1": 90.0,
+          "borde": true,
+          "fondo": true,
+          "x": 10.0,
+          "w": 190.0
         },
         {
           "id": "datos",
-          "h": "auto",
+          "h": "restante",
           "borde": true,
+          "fondo": true,
           "titulo": "DATOS DEL PLANO",
-          "extra": {
-            "largo_fila": 4.8,
-            "cabecera": 10
-          }
+          "x": 10.0,
+          "w": 60.0,
+          "columna": "datos",
+          "extra": {"largo_fila": 4.2, "inicio": 7.0}
         },
         {
           "id": "leyenda",
-          "h": "auto",
+          "h": "restante",
           "borde": true,
+          "fondo": true,
           "titulo": "LEYENDA",
-          "extra": {
-            "largo_fila": 5.4,
-            "cabecera": 10
-          }
+          "x": 73.0,
+          "w": 60.0,
+          "columna": "leyenda",
+          "extra": {"largo_fila": 4.6, "inicio": 7.0}
         },
         {
           "id": "situacion",
           "h": "restante",
           "borde": true,
-          "titulo": "SITUACIÓN 1:{escala}"
+          "fondo": true,
+          "titulo": "SITUACIÓN 1:{escala}",
+          "x": 136.0,
+          "w": 64.0,
+          "columna": "situacion"
         },
         {
           "id": "fuentes",
-          "h": 6,
+          "y0": 10.0,
+          "y1": 16.0,
           "borde": true,
-          "ancla": "bottom"
+          "fondo": true,
+          "x": 10.0,
+          "w": 190.0
         }
       ]
     }

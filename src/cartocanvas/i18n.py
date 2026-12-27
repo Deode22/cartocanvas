@@ -12,6 +12,8 @@ siguen funcionando sin cambios.
 
 from __future__ import annotations
 
+import string
+
 IDIOMA_POR_DEFECTO = "EN"
 IDIOMAS_SOPORTADOS = ("EN", "ES")
 
@@ -29,6 +31,43 @@ _CATALOGO: dict[str, dict[str, str]] = {
     "Proyección": {"EN": "Projection", "ES": "Proyección"},
     "Centro": {"EN": "Center", "ES": "Centro"},
     "Fecha:": {"EN": "Date:", "ES": "Fecha:"},
+    "Código": {"EN": "Drawing no.", "ES": "Código"},
+    "Versión": {"EN": "Version", "ES": "Versión"},
+    "Autor": {"EN": "Author", "ES": "Autor"},
+    # ISO 7200 title block fields
+    "PROPIETARIO LEGAL": {"EN": "LEGAL OWNER", "ES": "PROPIETARIO LEGAL"},
+    "NÚMERO DE IDENTIFICACIÓN": {
+        "EN": "IDENTIFICATION NUMBER",
+        "ES": "NÚMERO DE IDENTIFICACIÓN",
+    },
+    "ÍNDICE DE REVISIÓN": {
+        "EN": "REVISION INDEX",
+        "ES": "ÍNDICE DE REVISIÓN",
+    },
+    "FECHA DE EDICIÓN": {"EN": "DATE OF ISSUE", "ES": "FECHA DE EDICIÓN"},
+    "HOJA": {"EN": "SHEET", "ES": "HOJA"},
+    "IDIOMA": {"EN": "LANGUAGE", "ES": "IDIOMA"},
+    "TÍTULO": {"EN": "TITLE", "ES": "TÍTULO"},
+    "TÍTULO SUPLEMENTARIO": {
+        "EN": "SUPPLEMENTARY TITLE",
+        "ES": "TÍTULO SUPLEMENTARIO",
+    },
+    "CREADO POR": {"EN": "CREATOR", "ES": "CREADO POR"},
+    "APROBADO POR": {"EN": "APPROVAL PERSON", "ES": "APROBADO POR"},
+    "TIPO DE DOCUMENTO": {"EN": "DOCUMENT TYPE", "ES": "TIPO DE DOCUMENTO"},
+    "PROYECCIÓN": {"EN": "PROJECTION", "ES": "PROYECCIÓN"},
+    "ESCALA": {"EN": "SCALE", "ES": "ESCALA"},
+    "TAMAÑO / ORIENTACIÓN": {
+        "EN": "SHEET SIZE / ORIENTATION",
+        "ES": "TAMAÑO / ORIENTACIÓN",
+    },
+    "NOTAS": {"EN": "NOTES", "ES": "NOTAS"},
+    "FUENTES": {"EN": "SOURCES", "ES": "FUENTES"},
+    "Fuente de datos:": {"EN": "Data source:", "ES": "Fuente de datos:"},
+    "PLANO CARTOGRÁFICO": {
+        "EN": "CARTOGRAPHIC PLAN",
+        "ES": "PLANO CARTOGRÁFICO",
+    },
     # Letras de los puntos cardinales
     "N": {"EN": "N", "ES": "N"},
     "S": {"EN": "S", "ES": "S"},
@@ -71,8 +110,34 @@ def traducir(texto: str | None, lang: str | None = None) -> str | None:
     return traduccion.get(lang, texto)
 
 
+def formatear_entero(valor: int | float, lang: str | None = None) -> str:
+    """Format an integer with locale-aware thousands separators.
+
+    ``EN`` uses commas (``15,000``) and ``ES`` uses dots (``15.000``). The
+    helper is intentionally pure so it can be used by both the data panel and
+    the situation-map title without pulling in any rendering dependency.
+    """
+    lang = normalizar_idioma(lang)
+    numero = round(valor)
+    if lang == "ES":
+        return f"{numero:,}".replace(",", ".")
+    return f"{numero:,}"
+
+
 def formatear(texto: str | None, lang: str | None = None,
               **kwargs) -> str:
-    """Traduce y luego aplica ``.format`` (para textos con ``{escala}``)."""
+    """Traduce y luego aplica ``.format`` (para textos con ``{escala}``).
+
+    Es tolerante: si falta una clave o hay llaves literales, devuelve el texto
+    sin formatear en vez de lanzar ``ValueError``.
+    """
     traducido = traducir(texto, lang) or ""
-    return traducido.format(**kwargs)
+
+    class _CamposSeguros(dict):
+        def __missing__(self, clave):
+            return "{" + clave + "}"
+
+    try:
+        return string.Formatter().vformat(traducido, (), _CamposSeguros(kwargs))
+    except Exception:
+        return traducido

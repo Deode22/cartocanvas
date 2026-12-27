@@ -1,1 +1,0 @@
-{"duration": 0.05179142951965332, "input_args": {"tile_url": "'https://server.arcgisonline.com/ArcGIS/rest/services/World_Shaded_Relief/MapServer/tile/7/51/64'", "wait": "0", "max_retries": "2", "headers": "{}", "timeout": "None"}, "time": 1786290192.4155066}

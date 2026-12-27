@@ -1,8 +1,8 @@
 """Test: escala del mapa de situacion (cercana y lejana)."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def _plano(nombre: str, escala: int) -> None:
