@@ -11,33 +11,33 @@ OUT = EXAMPLES / "output" / "plano_demo.pdf"
 
 def main() -> None:
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    entradas = [
-        cc.RasterRampa(
+    entries = [
+        cc.RasterRamp(
             str(RUSLE),
             colormap="RdYlGn_r",
             vmin=0,
             vmax=100,
-            etiqueta="RUSLE (t/ha/año)",
+            label="RUSLE (t/ha/año)",
         ),
     ]
-    plano = cc.CartoMap(
-        salida=str(OUT),
-        titulo="Estudio de erosion",
-        subtitulo="Perdida de suelo por erosion (RUSLE)",
-        empresa="CartoCanvas S.L.",
-        leyenda=cc.Leyenda(titulo="EROSION", entradas=entradas),
-        datos=[cc.Dato("Superficie", ""), cc.Dato("Escenario", "Actual")],
+    map_obj = cc.CartoMap(
+        output=str(OUT),
+        title="Estudio de erosion",
+        subtitle="Perdida de suelo por erosion (RUSLE)",
+        company="CartoCanvas S.L.",
+        legend=cc.Legend(title="EROSION", entries=entries),
+        metadata=[cc.DataRow("Superficie", ""), cc.DataRow("Escenario", "Actual")],
         layout="normalized",
-        formato="A4",
+        format="A4",
         crs="auto",
-        capas_principales=[],
-        capas_situacion=[],
+        main_layers=[],
+        locator_layers=[],
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
     print(
-        f"Escala 1:{plano.escala} | Area {plano.area_calculada or 0.0:.2f} km2 "
-        f"| CRS {str(plano.crs_objetivo)[:40]}"
+        f"Escala 1:{map_obj.scale} | Area {map_obj.computed_area or 0.0:.2f} km2 "
+        f"| CRS {str(map_obj.target_crs)[:40]}"
     )
 
 

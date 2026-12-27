@@ -30,7 +30,7 @@ uv run python examples/basic/ejemplo_geometria.py
 ## Galleries
 
 - `gallery/generate_gallery.py` renders all six template families × A4/A3 ×
-  `minimo`/`estandar`/`extremo` in PDF and PNG, hermetically (no network).
+  `minimum`/`estandar`/`extremo` in PDF and PNG, hermetically (no network).
   Output: `output/review/`.
 - `gallery/generate_spain_gallery.py` renders real Vega de Granada municipal
   geometries over the default Esri/IGN basemaps. Output:
@@ -46,7 +46,7 @@ uv run python examples/basic/ejemplo_geometria.py
   Sentinel-2 NDVI/NDMI, D8 flow accumulation, TRI, preferential accumulation
   zones and 2017 vegetation height, each in normalized/poster horizontal and
   vertical A4. Output: `output_esparraguera/` (PDF + PNG).
-- `gallery/generate_esparraguera_gallery.py <estudio>` regenerates a single
+- `gallery/generate_esparraguera_gallery.py <study>` regenerates a single
   study folder (e.g. `ndvi_agosto_2026`, `tri`, `localizacion`).
 - `gallery/generate_esparraguera_monochrome.py` renders four flat black-style
   A4 normalized PNGs for Localización, NDVI, NDMI and Altura de la vegetación
@@ -91,7 +91,7 @@ with network access.
 | `test_datos` | Custom metadata rows |
 | `test_titulos` | Title, subtitle and organisation band |
 | `test_escala_situacion` | Near and far locator map scales |
-| `test_color_corporativo` | Custom corporate colour (`Estilo`) |
+| `test_color_corporativo` | Custom corporate colour (`Style`) |
 | `test_fuentes` | Alternative title/body fonts |
 | `test_leyenda` | Raster ramp, geometry and text legend rows |
 | `test_rampa` | Colour ramps and `vmin`/`vmax` stretching |

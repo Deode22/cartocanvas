@@ -8,7 +8,7 @@ import geopandas as gpd
 import pytest
 
 import cartocanvas as cc
-from cartocanvas.defaults import ESCALAS
+from cartocanvas.defaults import SCALES
 
 ROOT = Path(__file__).resolve().parent.parent
 VEGA = ROOT / "examples" / "data" / "vega_granada_municipios.geojson"
@@ -37,51 +37,51 @@ def test_datos_reales_espana_cargan():
 def test_geometrias_reales_renderizan(template, tmp_path):
     gdf = _gdf()
     granada = gdf[gdf["name"] == "Granada"].copy()
-    salida = tmp_path / f"espana_{template}.pdf"
-    plano = cc.CartoMap(
-        salida=str(salida),
-        titulo="Vega de Granada",
-        subtitulo="Geometrías reales de España",
-        empresa="CartoCanvas",
+    output = tmp_path / f"espana_{template}.pdf"
+    map_obj = cc.CartoMap(
+        output=str(output),
+        title="Vega de Granada",
+        subtitle="Geometrías reales de España",
+        company="CartoCanvas",
         layout=template,
-        formato="A4",
-        leyenda=cc.Leyenda(
-            titulo="TÉRMINOS MUNICIPALES",
-            entradas=[
-                cc.Geometria(
-                    gdf, relleno="#f59e0b", borde="#78350f",
-                    opacidad=0.1, etiqueta="Vega de Granada",
+        format="A4",
+        legend=cc.Legend(
+            title="TÉRMINOS MUNICIPALES",
+            entries=[
+                cc.Geometry(
+                    gdf, fill="#f59e0b", stroke="#78350f",
+                    opacity=0.1, label="Vega de Granada",
                 ),
-                cc.Geometria(
-                    granada, relleno="#C8553D", borde="#7f1d1d",
-                    opacidad=0.3, etiqueta="Granada",
+                cc.Geometry(
+                    granada, fill="#C8553D", stroke="#7f1d1d",
+                    opacity=0.3, label="Granada",
                 ),
             ],
         ),
-        datos=[cc.Dato("Provincia", "Granada"),
-               cc.Dato("Comunidad", "Andalucía")],
-        notas="Límites municipales reales (OpenStreetMap).",
-        fuente_datos="OpenStreetMap",
-        codigo_plano="CC-ES-001",
+        metadata=[cc.DataRow("Provincia", "Granada"),
+               cc.DataRow("Comunidad", "Andalucía")],
+        notes="Límites municipales reales (OpenStreetMap).",
+        data_source="OpenStreetMap",
+        drawing_code="CC-ES-001",
         version="1.0",
-        capas_principales=[],
-        capas_situacion=[],
+        main_layers=[],
+        locator_layers=[],
         crs="auto",
-        escala_situacion=1_500_000,
+        locator_scale=1_500_000,
         dpi=60,
     )
-    ruta = plano.generar()
-    assert ruta == str(salida)
-    assert salida.exists() and salida.stat().st_size > 1000
-    assert plano.escala in ESCALAS
-    assert plano.crs_objetivo.to_epsg() == 32630
-    lay = plano._layout
-    assert "cajetin" in lay.zonas
+    path = map_obj.generate()
+    assert path == str(output)
+    assert output.exists() and output.stat().st_size > 1000
+    assert map_obj.scale in SCALES
+    assert map_obj.target_crs.to_epsg() == 32630
+    lay = map_obj._get_layout
+    assert "cajetin" in lay.zones
     if template.startswith("vertical"):
-        assert lay.orientacion == "vertical"
+        assert lay.orientation == "vertical"
         assert lay.page_h > lay.page_w
-        assert "panel_lateral" not in lay.zonas
-        _, my0, _, _ = lay.zona_mm("mapa_principal")
+        assert "panel_lateral" not in lay.zones
+        _, my0, _, _ = lay.zone_mm("mapa_principal")
         assert max(
-            r["y1"] for r in lay.resolver_cajetin({}).values()
+            r["y1"] for r in lay.resolve_title_block({}).values()
         ) <= my0 + 1e-6

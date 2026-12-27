@@ -26,7 +26,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFont
 from shapely.geometry import shape
 
 from .exceptions import LayerError
-from .layers import CapaBase, _cache_get, _cache_key, _cache_put, _session
+from .layers import BaseLayer, _cache_get, _cache_key, _cache_put, _session
 
 logger = logging.getLogger(__name__)
 
@@ -34,41 +34,41 @@ logger = logging.getLogger(__name__)
 # Constantes
 # ---------------------------------------------------------------------------
 
-_TAM_TILE = 256
-_ESCALA_RENDER = 2
+_TILE_SIZE = 256
+_RENDER_SCALE = 2
 _MAX_TILES = 64
 _CACHE_VERSION = "mvt3"  # invalida PNGs antiguos (con etiquetas incrustadas)
 
 # Caches en memoria acotadas y protegidas por un cerrojo (sin fugas de memoria).
-_MAX_ESTILO_CACHE = 32
-_MAX_FUENTE_CACHE = 64
+_MAX_STYLE_CACHE = 32
+_MAX_FONT_CACHE = 64
 _CACHE_LOCK = threading.Lock()
-_ESTILO_CACHE: dict[str, dict] = {}
-_FUENTE_CACHE: dict[tuple[str, int], Any] = {}
+_STYLE_CACHE: dict[str, dict] = {}
+_FONT_CACHE: dict[tuple[str, int], Any] = {}
 
 
-def _estilo_cache_get(url: str) -> dict | None:
+def _style_cache_get(url: str) -> dict | None:
     with _CACHE_LOCK:
-        return _ESTILO_CACHE.get(url)
+        return _STYLE_CACHE.get(url)
 
 
-def _estilo_cache_set(url: str, estilo: dict) -> None:
+def _style_cache_set(url: str, style: dict) -> None:
     with _CACHE_LOCK:
-        if len(_ESTILO_CACHE) >= _MAX_ESTILO_CACHE:
-            _ESTILO_CACHE.clear()
-        _ESTILO_CACHE[url] = estilo
+        if len(_STYLE_CACHE) >= _MAX_STYLE_CACHE:
+            _STYLE_CACHE.clear()
+        _STYLE_CACHE[url] = style
 
 
-def _fuente_cache_get(clave: tuple[str, int]) -> Any | None:
+def _font_cache_get(key: tuple[str, int]) -> Any | None:
     with _CACHE_LOCK:
-        return _FUENTE_CACHE.get(clave)
+        return _FONT_CACHE.get(key)
 
 
-def _fuente_cache_set(clave: tuple[str, int], fuente: Any) -> None:
+def _font_cache_set(key: tuple[str, int], source: Any) -> None:
     with _CACHE_LOCK:
-        if len(_FUENTE_CACHE) >= _MAX_FUENTE_CACHE:
-            _FUENTE_CACHE.clear()
-        _FUENTE_CACHE[clave] = fuente
+        if len(_FONT_CACHE) >= _MAX_FONT_CACHE:
+            _FONT_CACHE.clear()
+        _FONT_CACHE[key] = source
 
 
 # ---------------------------------------------------------------------------
@@ -76,13 +76,13 @@ def _fuente_cache_set(clave: tuple[str, int], fuente: Any) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _evaluar_expresion(expr: Any, zoom: float, props: dict) -> Any:
+def _evaluate_expression(expr: Any, zoom: float, props: dict) -> Any:
     """Resuelve una expresion Mapbox GL a un valor simple (sin colores/estilo)."""
     if expr is None or isinstance(expr, (int, float, str, bool)):
         return expr
     if isinstance(expr, dict):
         # Forma antigua {"stops": [...]}.
-        return _evaluar_zoom(expr, zoom, props)
+        return _evaluate_zoom(expr, zoom, props)
     if not isinstance(expr, list):
         return expr
     op = expr[0]
@@ -91,78 +91,78 @@ def _evaluar_expresion(expr: Any, zoom: float, props: dict) -> Any:
     if op == "literal":
         return expr[1] if len(expr) > 1 else None
     if op == "to-string":
-        v = _evaluar_expresion(expr[1], zoom, props)
+        v = _evaluate_expression(expr[1], zoom, props)
         return "" if v is None else str(v)
     if op == "coalesce":
         for x in expr[1:]:
-            v = _evaluar_expresion(x, zoom, props)
+            v = _evaluate_expression(x, zoom, props)
             if v not in (None, ""):
                 return v
         return ""
     if op == "concat":
         return "".join(
-            str(_evaluar_expresion(x, zoom, props) or "") for x in expr[1:]
+            str(_evaluate_expression(x, zoom, props) or "") for x in expr[1:]
         )
     if op == "format":
         return "".join(
-            str(_evaluar_expresion(item, zoom, props) or "")
+            str(_evaluate_expression(item, zoom, props) or "")
             for item in expr[1:]
             if isinstance(item, list)
         )
     if op in ("lng", "lat"):
         return None
     if op == "match":
-        entrada = _evaluar_expresion(expr[1], zoom, props)
+        entry = _evaluate_expression(expr[1], zoom, props)
         i = 2
         while i + 1 < len(expr):
-            opciones = expr[i]
-            if not isinstance(opciones, list):
-                opciones = [opciones]
-            opc_set = {str(o) for o in opciones}
-            if entrada is not None and (
-                entrada in opciones or str(entrada) in opc_set
+            options = expr[i]
+            if not isinstance(options, list):
+                options = [options]
+            opc_set = {str(o) for o in options}
+            if entry is not None and (
+                entry in options or str(entry) in opc_set
             ):
-                return _evaluar_expresion(expr[i + 1], zoom, props)
+                return _evaluate_expression(expr[i + 1], zoom, props)
             i += 2
         # El ultimo elemento es el valor por defecto si sobra un argumento
         # (numero impar de items tras la entrada).
         if (len(expr) - 2) % 2 == 1:
-            return _evaluar_expresion(expr[-1], zoom, props)
+            return _evaluate_expression(expr[-1], zoom, props)
         return None
     if op == "interpolate":
-        entrada = _evaluar_expresion(expr[2], zoom, props)
-        if not isinstance(entrada, (int, float)):
-            entrada = zoom
+        entry = _evaluate_expression(expr[2], zoom, props)
+        if not isinstance(entry, (int, float)):
+            entry = zoom
         args = expr[3:]
         pares: list[tuple[float, Any]] = []
         j = 0
         while j + 1 < len(args):
             pares.append((args[j], args[j + 1]))
             j += 2
-        return _interpolar_exp(pares, entrada)
+        return _interpolate_exp(pares, entry)
     if op == "step":
-        entrada = _evaluar_expresion(expr[1], zoom, props)
-        if not isinstance(entrada, (int, float)):
-            entrada = zoom
-        resultado = _evaluar_expresion(expr[2], zoom, props)
+        entry = _evaluate_expression(expr[1], zoom, props)
+        if not isinstance(entry, (int, float)):
+            entry = zoom
+        result = _evaluate_expression(expr[2], zoom, props)
         i = 3
         while i + 1 < len(expr):
-            if entrada >= expr[i]:
-                resultado = _evaluar_expresion(expr[i + 1], zoom, props)
+            if entry >= expr[i]:
+                result = _evaluate_expression(expr[i + 1], zoom, props)
             i += 2
-        return resultado
+        return result
     return expr
 
 
-def _evaluar_zoom(valor: Any, zoom: float, props: dict | None = None) -> Any:
+def _evaluate_zoom(value: Any, zoom: float, props: dict | None = None) -> Any:
     """Resuelve un valor de paint/layout (forma clasica ``{"stops": ...}`` o expresion)."""
-    if isinstance(valor, dict) and "stops" in valor:
-        return _evaluar_stops(valor, zoom)
-    return _evaluar_expresion(valor, zoom, props or {})
+    if isinstance(value, dict) and "stops" in value:
+        return _evaluate_stops(value, zoom)
+    return _evaluate_expression(value, zoom, props or {})
 
 
-def _evaluar_stops(valor: dict, zoom: float) -> Any:
-    stops = valor["stops"]
+def _evaluate_stops(value: dict, zoom: float) -> Any:
+    stops = value["stops"]
     if not stops:
         return None
     if zoom <= stops[0][0]:
@@ -174,14 +174,14 @@ def _evaluar_stops(valor: dict, zoom: float) -> Any:
         zb, vb = stops[i + 1]
         if za <= zoom <= zb:
             t = (zoom - za) / (zb - za) if zb != za else 0.0
-            base = valor.get("base", 1.0)
+            base = value.get("base", 1.0)
             if base != 1.0:
                 t = (base ** (zoom - za) - 1) / (base ** (zb - za) - 1)
-            return _interpolar(va, vb, t)
+            return _interpolate(va, vb, t)
     return stops[-1][1]
 
 
-def _interpolar(va: Any, vb: Any, t: float) -> Any:
+def _interpolate(va: Any, vb: Any, t: float) -> Any:
     """Interpola entre numeros o colores (hex / (r,g,b))."""
     if (
         isinstance(va, str)
@@ -198,7 +198,7 @@ def _interpolar(va: Any, vb: Any, t: float) -> Any:
         return vb if t >= 0.5 else va
 
 
-def _interpolar_exp(pares: list[tuple[float, Any]], x: float) -> Any:
+def _interpolate_exp(pares: list[tuple[float, Any]], x: float) -> Any:
     if not pares:
         return None
     if x <= pares[0][0]:
@@ -210,11 +210,11 @@ def _interpolar_exp(pares: list[tuple[float, Any]], x: float) -> Any:
         xb, vb = pares[i + 1]
         if xa <= x <= xb:
             t = (x - xa) / (xb - xa) if xb != xa else 0.0
-            return _interpolar(va, vb, t)
+            return _interpolate(va, vb, t)
     return pares[-1][1]
 
 
-def _hsl_a_rgb(s: str) -> tuple[int, int, int]:
+def _hsl_to_rgb(s: str) -> tuple[int, int, int]:
     nums = re.findall(r"[\d.]+", s)
     h = float(nums[0]) / 360.0
     sat = float(nums[1]) / 100.0 if len(nums) > 1 else 0.0
@@ -223,7 +223,7 @@ def _hsl_a_rgb(s: str) -> tuple[int, int, int]:
     return (round(r * 255), round(g * 255), round(b * 255))
 
 
-def _resolver_color_rgb(c: Any) -> tuple[int, ...]:
+def _resolve_color_rgb(c: Any) -> tuple[int, ...]:
     if c is None:
         return (0, 0, 0)
     if isinstance(c, (tuple, list)):
@@ -233,11 +233,11 @@ def _resolver_color_rgb(c: Any) -> tuple[int, ...]:
         nums = re.findall(r"[\d.]+", s)
         return tuple(int(float(nums[i])) for i in range(3))
     if s.startswith("hsl"):
-        return _hsl_a_rgb(s)
+        return _hsl_to_rgb(s)
     return tuple(int(v) for v in ImageColor.getrgb(s)[:3])
 
 
-def _resolver_color_alpha(c: Any) -> int:
+def _resolve_color_alpha(c: Any) -> int:
     if isinstance(c, (tuple, list)) and len(c) > 3:
         return round(255 * float(c[3]))
     s = str(c).strip() if c is not None else ""
@@ -249,11 +249,11 @@ def _resolver_color_alpha(c: Any) -> int:
 
 
 def _color_rgb(color: Any, zoom: float) -> tuple[int, ...]:
-    return _resolver_color_rgb(_evaluar_zoom(color, zoom))
+    return _resolve_color_rgb(_evaluate_zoom(color, zoom))
 
 
 def _color_alpha(color: Any, zoom: float) -> int:
-    return _resolver_color_alpha(_evaluar_zoom(color, zoom))
+    return _resolve_color_alpha(_evaluate_zoom(color, zoom))
 
 
 # ---------------------------------------------------------------------------
@@ -261,17 +261,17 @@ def _color_alpha(color: Any, zoom: float) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _ruta_fuente(nombre: str) -> str:
-    negrita = any(k in nombre for k in ("Bold", "Demi", "Black"))
-    italica = "Italic" in nombre
+def _font_path(name: str) -> str:
+    negrita = any(k in name for k in ("Bold", "Demi", "Black"))
+    italica = "Italic" in name
     if os.name == "nt":
-        archivo = {
+        path = {
             (False, False): "arial.ttf",
             (True, False): "arialbd.ttf",
             (False, True): "ariali.ttf",
             (True, True): "arialbi.ttf",
         }[(negrita, italica)]
-        ruta = os.path.join("C:/Windows/Fonts", archivo)
+        ruta = os.path.join("C:/Windows/Fonts", path)
         if os.path.exists(ruta):
             return ruta
     from matplotlib import font_manager as fm
@@ -285,12 +285,12 @@ def _ruta_fuente(nombre: str) -> str:
     )
 
 
-def _fuente(nombre: str, tam: int) -> Any:
-    clave = (nombre, tam)
-    fu = _fuente_cache_get(clave)
+def _font(name: str, tam: int) -> Any:
+    key = (name, tam)
+    fu = _font_cache_get(key)
     if fu is None:
-        fu = ImageFont.truetype(_ruta_fuente(nombre), tam)
-        _fuente_cache_set(clave, fu)
+        fu = ImageFont.truetype(_font_path(name), tam)
+        _font_cache_set(key, fu)
     return fu
 
 
@@ -299,17 +299,17 @@ def _fuente(nombre: str, tam: int) -> Any:
 # ---------------------------------------------------------------------------
 
 
-def _texto_etiqueta(espec: Any, props: dict) -> str:
+def _label_text(espec: Any, props: dict) -> str:
     """Resuelve ``layout.text-field`` (cadena o expresion) a texto plano."""
     if isinstance(espec, str):
         return re.sub(r"\{([^{}]+)\}", lambda m: str(props.get(m.group(1), "")),
                       espec)
     if isinstance(espec, list) and espec:
-        return str(_evaluar_expresion(espec, 0.0, props) or "")
+        return str(_evaluate_expression(espec, 0.0, props) or "")
     return str(espec or "")
 
 
-def _punto_etiqueta(geom, extent: float, tam: int) -> tuple[int, int] | None:
+def _label_point(geom, extent: float, tam: int) -> tuple[int, int] | None:
     factor = tam / extent
 
     def px(p):
@@ -337,30 +337,30 @@ def _punto_etiqueta(geom, extent: float, tam: int) -> tuple[int, int] | None:
     return None
 
 
-def _colisiona(a: tuple, b: tuple) -> bool:
+def _collides(a: tuple, b: tuple) -> bool:
     return not (a[2] <= b[0] or b[2] <= a[0] or a[3] <= b[1] or b[3] <= a[1])
 
 
-def _normalizar(v: Any) -> Any:
+def _normalize(v: Any) -> Any:
     if isinstance(v, (bool, int, float)):
         return v
     return str(v)
 
 
-def _evaluar_filtro(filtro: Any, props: dict) -> bool:
+def _evaluate_filter(filtro: Any, props: dict) -> bool:
     if filtro is None:
         return True
     if not isinstance(filtro, list):
         return bool(filtro)
     op = filtro[0]
     if op == "all":
-        return all(_evaluar_filtro(f, props) for f in filtro[1:])
+        return all(_evaluate_filter(f, props) for f in filtro[1:])
     if op == "any":
-        return any(_evaluar_filtro(f, props) for f in filtro[1:])
+        return any(_evaluate_filter(f, props) for f in filtro[1:])
     if op == "none":
-        return not any(_evaluar_filtro(f, props) for f in filtro[1:])
+        return not any(_evaluate_filter(f, props) for f in filtro[1:])
     if op == "!":
-        return not _evaluar_filtro(filtro[1], props)
+        return not _evaluate_filter(filtro[1], props)
     if op == "has":
         return filtro[1] in props
     if op == "!has":
@@ -368,11 +368,11 @@ def _evaluar_filtro(filtro: Any, props: dict) -> bool:
     if len(filtro) < 3:
         return False
     if op in ("in", "!in"):
-        v = _normalizar(props.get(filtro[1]))
-        dentro = v in {_normalizar(x) for x in filtro[2:]}
+        v = _normalize(props.get(filtro[1]))
+        dentro = v in {_normalize(x) for x in filtro[2:]}
         return dentro if op == "in" else not dentro
-    v = _normalizar(props.get(filtro[1]))
-    objetivo = _normalizar(filtro[2])
+    v = _normalize(props.get(filtro[1]))
+    objetivo = _normalize(filtro[2])
     if op == "==":
         return v == objetivo
     if op == "!=":
@@ -397,20 +397,20 @@ def _evaluar_filtro(filtro: Any, props: dict) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _a_pixeles(geom, extent: float, tam: int) -> list[tuple[int, int]]:
+def _to_pixels(geom, extent: float, tam: int) -> list[tuple[int, int]]:
     factor = tam / extent
     return [(round(x * factor), round(tam - y * factor)) for x, y in geom.coords]
 
 
-def _geometrias(geom):
+def _geometries(geom):
     if geom.geom_type in ("Polygon", "LineString"):
         yield geom
     elif geom.geom_type.startswith("Multi") or geom.geom_type == "GeometryCollection":
         for g in geom.geoms:
-            yield from _geometrias(g)
+            yield from _geometries(g)
 
 
-def _componer(fondo: Image.Image, encima: Image.Image) -> Image.Image:
+def _compose(fondo: Image.Image, encima: Image.Image) -> Image.Image:
     """Compone ``encima`` sobre ``fondo`` con alpha blending (source-over)."""
     a = np.asarray(fondo).astype("float32")
     b = np.asarray(encima).astype("float32")
@@ -424,34 +424,34 @@ def _componer(fondo: Image.Image, encima: Image.Image) -> Image.Image:
     return Image.fromarray(out.astype("uint8"))
 
 
-def _capa_color(color, mask: Image.Image) -> Image.Image:
-    capa = Image.new("RGBA", mask.size, (0, 0, 0, 0))
-    capa.paste(color, (0, 0), mask)
-    return capa
+def _color_layer(color, mask: Image.Image) -> Image.Image:
+    layer = Image.new("RGBA", mask.size, (0, 0, 0, 0))
+    layer.paste(color, (0, 0), mask)
+    return layer
 
 
-def _dibujar_linea(img: Image.Image, geom, color, width: float,
+def _draw_line(img: Image.Image, geom, color, width: float,
                    extent: float, tam: int) -> None:
     dr = ImageDraw.Draw(img, "RGBA")
     ancho = max(1, round(width))
-    for linea in (g for g in _geometrias(geom) if g.geom_type == "LineString"):
-        pts = _a_pixeles(linea, extent, tam)
+    for line in (g for g in _geometries(geom) if g.geom_type == "LineString"):
+        pts = _to_pixels(line, extent, tam)
         if len(pts) < 2:
             continue
         dr.line(pts, fill=color, width=ancho, joint="curve")
 
 
-def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
+def _render_tile(pbf: bytes, style: dict, zoom: int) -> np.ndarray:
     """Rasteriza una tesela MVT a RGBA (256 px) con el estilo dado."""
     try:
         decod = decode(pbf)
     except Exception as exc:
         raise LayerError(f"No se pudo decodificar la tesela MVT: {exc}") from exc
-    tam = _TAM_TILE * _ESCALA_RENDER
+    tam = _TILE_SIZE * _RENDER_SCALE
     img = Image.new("RGBA", (tam, tam), (0, 0, 0, 0))
-    for sl in estilo.get("layers", []):
-        tipo = sl.get("type")
-        if tipo not in ("fill", "line", "symbol"):
+    for sl in style.get("layers", []):
+        type = sl.get("type")
+        if type not in ("fill", "line", "symbol"):
             continue
         if zoom < sl.get("minzoom", 0) or zoom >= sl.get("maxzoom", 24):
             continue
@@ -463,75 +463,75 @@ def _renderizar_tile(pbf: bytes, estilo: dict, zoom: int) -> np.ndarray:
         extent = capa_tile.get("extent", 4096)
         filtro = sl.get("filter")
         paint = sl.get("paint", {})
-        if tipo == "fill":
+        if type == "fill":
             color_spec = paint.get("fill-color")
             if not color_spec:
                 continue
             color = _color_rgb(color_spec, zoom)
-            opacidad = _evaluar_zoom(paint.get("fill-opacity", 1.0), zoom)
-            alpha = round(255 * float(opacidad))
+            opacity = _evaluate_zoom(paint.get("fill-opacity", 1.0), zoom)
+            alpha = round(255 * float(opacity))
             color_a = (color[0], color[1], color[2], alpha)
             mask = Image.new("L", (tam, tam), 0)
             dr = ImageDraw.Draw(mask)
             for feat in capa_tile["features"]:
                 props = feat.get("properties", {})
-                if filtro and not _evaluar_filtro(filtro, props):
+                if filtro and not _evaluate_filter(filtro, props):
                     continue
                 geom = shape(feat["geometry"])
-                for poly in (g for g in _geometrias(geom)
+                for poly in (g for g in _geometries(geom)
                              if g.geom_type == "Polygon"):
-                    exterior = _a_pixeles(poly.exterior, extent, tam)
+                    exterior = _to_pixels(poly.exterior, extent, tam)
                     if len(exterior) < 3:
                         continue
                     dr.polygon(exterior, fill=255)
                     for anillo in poly.interiors:
-                        hueco = _a_pixeles(anillo, extent, tam)
+                        hueco = _to_pixels(anillo, extent, tam)
                         if len(hueco) >= 3:
                             dr.polygon(hueco, fill=0)
             if mask.getbbox():
-                img = _componer(img, _capa_color(color_a, mask))
+                img = _compose(img, _color_layer(color_a, mask))
             outline = paint.get("fill-outline-color")
             if outline:
-                borde = _color_rgb(outline, zoom)
+                stroke = _color_rgb(outline, zoom)
                 capa_lineas = Image.new("RGBA", (tam, tam), (0, 0, 0, 0))
                 for feat in capa_tile["features"]:
                     props = feat.get("properties", {})
-                    if filtro and not _evaluar_filtro(filtro, props):
+                    if filtro and not _evaluate_filter(filtro, props):
                         continue
-                    _dibujar_linea(
+                    _draw_line(
                         capa_lineas, shape(feat["geometry"]),
-                        (borde[0], borde[1], borde[2], alpha),
+                        (stroke[0], stroke[1], stroke[2], alpha),
                         1.0, extent, tam,
                     )
                 if capa_lineas.getbbox():
-                    img = _componer(img, capa_lineas)
-        elif tipo == "line":
+                    img = _compose(img, capa_lineas)
+        elif type == "line":
             color_spec = paint.get("line-color")
             if not color_spec:
                 continue
             color = _color_rgb(color_spec, zoom)
-            opacidad = _evaluar_zoom(paint.get("line-opacity", 1.0), zoom)
-            alpha = round(255 * float(opacidad))
+            opacity = _evaluate_zoom(paint.get("line-opacity", 1.0), zoom)
+            alpha = round(255 * float(opacity))
             color_a = (color[0], color[1], color[2], alpha)
-            ancho = _evaluar_zoom(paint.get("line-width", 1.0), zoom)
+            ancho = _evaluate_zoom(paint.get("line-width", 1.0), zoom)
             capa_lineas = Image.new("RGBA", (tam, tam), (0, 0, 0, 0))
             for feat in capa_tile["features"]:
                 props = feat.get("properties", {})
-                if filtro and not _evaluar_filtro(filtro, props):
+                if filtro and not _evaluate_filter(filtro, props):
                     continue
-                _dibujar_linea(
+                _draw_line(
                     capa_lineas, shape(feat["geometry"]), color_a,
                     float(ancho), extent, tam,
                 )
             if capa_lineas.getbbox():
-                img = _componer(img, capa_lineas)
-    if _ESCALA_RENDER > 1:
-        img = img.resize((_TAM_TILE, _TAM_TILE), Image.Resampling.LANCZOS)
+                img = _compose(img, capa_lineas)
+    if _RENDER_SCALE > 1:
+        img = img.resize((_TILE_SIZE, _TILE_SIZE), Image.Resampling.LANCZOS)
     return np.asarray(img)
 
 
-def _renderizar_etiquetas(
-    estilo: dict,
+def _render_labels(
+    style: dict,
     decods: dict[tuple[int, int, int], dict],
     zoom: int,
     tx_min: int,
@@ -540,13 +540,13 @@ def _renderizar_etiquetas(
     alto_px: int,
 ) -> np.ndarray:
     """Dibuja las etiquetas de texto sobre el mosaico completo (colision global)."""
-    escala = _ESCALA_RENDER
-    tam_px = _TAM_TILE * escala
-    ancho2 = ancho_px * escala
-    alto2 = alto_px * escala
+    scale = _RENDER_SCALE
+    tam_px = _TILE_SIZE * scale
+    ancho2 = ancho_px * scale
+    alto2 = alto_px * scale
     pendientes: list[dict] = []
     vistas: set[tuple] = set()
-    for i_sl, sl in enumerate(estilo.get("layers", [])):
+    for i_sl, sl in enumerate(style.get("layers", [])):
         if sl.get("type") != "symbol":
             continue
         if zoom < sl.get("minzoom", 0) or zoom >= sl.get("maxzoom", 24):
@@ -557,26 +557,26 @@ def _renderizar_etiquetas(
         espec_texto = layout.get("text-field")
         if not espec_texto:
             continue
-        tamanho = float(_evaluar_zoom(layout.get("text-size", 16), zoom))
+        tamanho = float(_evaluate_zoom(layout.get("text-size", 16), zoom))
         if tamanho <= 0:
             continue
         paint = sl.get("paint", {})
         color = _color_rgb(paint.get("text-color", "#000000"), zoom)
-        opacidad = _evaluar_zoom(paint.get("text-opacity", 1.0), zoom)
-        alpha = round(255 * float(opacidad))
+        opacity = _evaluate_zoom(paint.get("text-opacity", 1.0), zoom)
+        alpha = round(255 * float(opacity))
         color_a = (color[0], color[1], color[2], alpha)
         halo_spec = paint.get("text-halo-color")
-        halo_ancho = float(_evaluar_zoom(paint.get("text-halo-width", 0), zoom))
+        halo_ancho = float(_evaluate_zoom(paint.get("text-halo-width", 0), zoom))
         halo = None
         if halo_spec and halo_ancho > 0:
             hc = _color_rgb(halo_spec, zoom)
             halo = (hc[0], hc[1], hc[2], _color_alpha(halo_spec, zoom))
-        fuentes = layout.get("text-font") or ["Arial Unicode MS Regular"]
-        fuente = _fuente(fuentes[0], max(4, round(tamanho * escala)))
+        sources = layout.get("text-font") or ["Arial Unicode MS Regular"]
+        source = _font(sources[0], max(4, round(tamanho * scale)))
         ancla = layout.get("text-anchor", "center")
         offset = layout.get("text-offset") or [0, 0]
         transform = layout.get("text-transform")
-        escala_txt = tamanho * escala
+        escala_txt = tamanho * scale
         filtro = sl.get("filter")
         origen = sl.get("source-layer")
         for tile, decod in decods.items():
@@ -590,23 +590,23 @@ def _renderizar_etiquetas(
             y0_tile = (tile[1] - ty_min) * tam_px
             for feat in capa_tile["features"]:
                 props = feat.get("properties", {})
-                if filtro and not _evaluar_filtro(filtro, props):
+                if filtro and not _evaluate_filter(filtro, props):
                     continue
-                texto = _texto_etiqueta(espec_texto, props)
-                if not texto or not texto.strip():
+                text = _label_text(espec_texto, props)
+                if not text or not text.strip():
                     continue
                 if transform == "uppercase":
-                    texto = texto.upper()
-                clave_vista = (origen, texto)
+                    text = text.upper()
+                clave_vista = (origen, text)
                 if clave_vista in vistas:
                     continue
                 geom = shape(feat["geometry"])
-                local = _punto_etiqueta(geom, extent, tam_px)
+                local = _label_point(geom, extent, tam_px)
                 if local is None:
                     continue
                 x = x0_tile + local[0]
                 y = y0_tile + local[1]
-                bbox_txt = fuente.getbbox(texto)
+                bbox_txt = source.getbbox(text)
                 ancho = bbox_txt[2] - bbox_txt[0]
                 alto = bbox_txt[3] - bbox_txt[1]
                 ox, oy = offset[0] * escala_txt, offset[1] * escala_txt
@@ -621,24 +621,24 @@ def _renderizar_etiquetas(
                 else:  # top-left por defecto
                     x0 = x - bbox_txt[0]
                     y0 = y - bbox_txt[1]
-                caja = (x0, y0, x0 + ancho, y0 + alto)
+                box = (x0, y0, x0 + ancho, y0 + alto)
                 choca_misma = any(
-                    p["indice"] == i_sl and _colisiona(caja, p["caja"])
+                    p["indice"] == i_sl and _collides(box, p["caja"])
                     for p in pendientes
                 )
                 if choca_misma:
                     continue
                 pendientes = [
                     p for p in pendientes
-                    if not (p["indice"] < i_sl and _colisiona(caja, p["caja"]))
+                    if not (p["indice"] < i_sl and _collides(box, p["caja"]))
                 ]
                 pendientes.append({
-                    "caja": caja,
+                    "caja": box,
                     "indice": i_sl,
-                    "texto": texto,
+                    "texto": text,
                     "x": x0,
                     "y": y0,
-                    "fuente": fuente,
+                    "fuente": source,
                     "fill": color_a,
                     "halo": halo,
                     "halo_ancho": halo_ancho,
@@ -652,7 +652,7 @@ def _renderizar_etiquetas(
             dr.text(
                 (p["x"], p["y"]), p["texto"], font=p["fuente"],
                 fill=p["fill"],
-                stroke_width=max(1, round(p["halo_ancho"] * escala)),
+                stroke_width=max(1, round(p["halo_ancho"] * scale)),
                 stroke_fill=p["halo"],
             )
         else:
@@ -660,25 +660,25 @@ def _renderizar_etiquetas(
                     fill=p["fill"])
     if not capa_texto.getbbox():
         return np.zeros((alto2, ancho_px, 4), dtype="uint8")
-    if escala > 1:
+    if scale > 1:
         capa_texto = capa_texto.resize((ancho_px, alto_px), Image.Resampling.LANCZOS)
     return np.asarray(capa_texto)
 
 
-def _zoom_mvt(capa: CapaBase, bbox_merc, ancho_px: int, alto_px: int) -> int:
+def _zoom_mvt(layer: BaseLayer, bbox_merc, ancho_px: int, alto_px: int) -> int:
     w, s, e, n = bbox_merc
     ancho_m, alto_m = e - w, n - s
     if ancho_m <= 0 or alto_m <= 0:
-        return capa.max_zoom
+        return layer.max_zoom
     mundo = 40075016.68557849
     z_res = math.log2(mundo * min(ancho_px, alto_px) / (256 * min(ancho_m, alto_m)))
     z_x = math.log2(mundo * math.isqrt(_MAX_TILES) / ancho_m)
     z_y = math.log2(mundo * math.isqrt(_MAX_TILES) / alto_m)
-    z = math.floor(min(z_res, z_x, z_y)) + capa.zoom_ajuste
-    return max(0, min(z, capa.max_zoom))
+    z = math.floor(min(z_res, z_x, z_y)) + layer.zoom_adjust
+    return max(0, min(z, layer.max_zoom))
 
 
-def _expandir_subdominio(url: str, indice: int = 0) -> str:
+def _expand_subdomain(url: str, indice: int = 0) -> str:
     """Sustituye ``{s}`` por a/b/c (segun indice) para subdominios de teselas."""
     if "{s}" not in url:
         return url
@@ -686,8 +686,8 @@ def _expandir_subdominio(url: str, indice: int = 0) -> str:
     return url.replace("{s}", letras[indice % len(letras)])
 
 
-def _url_tile(capa: CapaBase, x: int, y: int, z: int) -> str:
-    url = _expandir_subdominio(capa.url, (x + y + z) % 3)
+def _url_tile(layer: BaseLayer, x: int, y: int, z: int) -> str:
+    url = _expand_subdomain(layer.url, (x + y + z) % 3)
     try:
         return url.format(z=z, x=x, y=y)
     except (KeyError, IndexError, ValueError):
@@ -695,35 +695,35 @@ def _url_tile(capa: CapaBase, x: int, y: int, z: int) -> str:
                 .replace("{y}", str(y))
 
 
-def _cargar_estilo(capa: CapaBase, session: requests.Session | None) -> dict:
-    url = capa.estilo_url
+def _load_style(layer: BaseLayer, session: requests.Session | None) -> dict:
+    url = layer.style_url
     if not url:
         raise LayerError("La capa 'xyzvectortiles' necesita 'estilo_url'")
-    estilo = _estilo_cache_get(url)
-    if estilo is None:
+    style = _style_cache_get(url)
+    if style is None:
         ses = session or _session()
         try:
             resp = ses.get(url, timeout=30)
             resp.raise_for_status()
-            estilo = resp.json()
+            style = resp.json()
         except requests.RequestException as exc:
             raise LayerError(f"No se pudo descargar el estilo MVT: {exc}") from exc
-        _estilo_cache_set(url, estilo)
-    return estilo
+        _style_cache_set(url, style)
+    return style
 
 
-def _tile_mvt(capa: CapaBase, estilo: dict, x: int, y: int, z: int,
+def _tile_mvt(layer: BaseLayer, style: dict, x: int, y: int, z: int,
               cache_dir: str | None,
               session: requests.Session | None) -> tuple[np.ndarray, bytes]:
     """Descarga una tesela MVT y devuelve (fondo RGBA 256 px, pbf crudo)."""
-    url = _url_tile(capa, x, y, z)
+    url = _url_tile(layer, x, y, z)
     clave_png = _cache_key(f"{_CACHE_VERSION}:png:{url}")
     clave_pbf = _cache_key(f"{_CACHE_VERSION}:pbf:{url}")
     pbf: bytes | None = None
     if cache_dir:
-        datos = _cache_get(cache_dir, clave_pbf)
-        if datos is not None:
-            pbf = datos
+        metadata = _cache_get(cache_dir, clave_pbf)
+        if metadata is not None:
+            pbf = metadata
     if pbf is None:
         ses = session or _session()
         try:
@@ -736,17 +736,17 @@ def _tile_mvt(capa: CapaBase, estilo: dict, x: int, y: int, z: int,
             _cache_put(cache_dir, clave_pbf, pbf)
 
     if cache_dir:
-        datos = _cache_get(cache_dir, clave_png)
-        if datos is not None:
+        metadata = _cache_get(cache_dir, clave_png)
+        if metadata is not None:
             try:
-                with Image.open(io.BytesIO(datos)) as img:
+                with Image.open(io.BytesIO(metadata)) as img:
                     fondo = np.asarray(img.convert("RGBA"))
-                    if fondo.shape == (_TAM_TILE, _TAM_TILE, 4):
+                    if fondo.shape == (_TILE_SIZE, _TILE_SIZE, 4):
                         return fondo, pbf
             except Exception:
                 pass
 
-    fondo = _renderizar_tile(pbf, estilo, z)
+    fondo = _render_tile(pbf, style, z)
     if cache_dir:
         buf = io.BytesIO()
         Image.fromarray(fondo).save(buf, "PNG")
@@ -754,8 +754,8 @@ def _tile_mvt(capa: CapaBase, estilo: dict, x: int, y: int, z: int,
     return fondo, pbf
 
 
-def fetch_xyzvectortiles(
-    capa: CapaBase,
+def fetch_xyz_vector_tiles(
+    layer: BaseLayer,
     bbox_merc: tuple[float, float, float, float],
     zoom: int,
     cache_dir: str | None = None,
@@ -766,7 +766,7 @@ def fetch_xyzvectortiles(
     Una tesela fallida se ignora (se deja transparente) en vez de tumbar todo
     el mapa de situacion.
     """
-    estilo = _cargar_estilo(capa, session)
+    style = _load_style(layer, session)
     w, s, e, n = bbox_merc
     lo_west, la_south = mercantile.lnglat(w, s)
     lo_east, la_north = mercantile.lnglat(e, n)
@@ -782,15 +782,15 @@ def fetch_xyzvectortiles(
     tx_max = max(t.x for t in tiles)
     ty_min = min(t.y for t in tiles)
     ty_max = max(t.y for t in tiles)
-    ancho_px = (tx_max - tx_min + 1) * _TAM_TILE
-    alto_px = (ty_max - ty_min + 1) * _TAM_TILE
+    ancho_px = (tx_max - tx_min + 1) * _TILE_SIZE
+    alto_px = (ty_max - ty_min + 1) * _TILE_SIZE
 
-    resultados: dict[Any, np.ndarray] = {}
+    results: dict[Any, np.ndarray] = {}
     pbfs: dict[Any, bytes] = {}
     concurrentes = min(_MAX_TILES, len(tiles))
     with ThreadPoolExecutor(max_workers=concurrentes) as pool:
         futuros = {
-            pool.submit(_tile_mvt, capa, estilo, t.x, t.y, t.z,
+            pool.submit(_tile_mvt, layer, style, t.x, t.y, t.z,
                         cache_dir, session): t
             for t in tiles
         }
@@ -801,14 +801,14 @@ def fetch_xyzvectortiles(
             except Exception as exc:
                 logger.warning("Tesela MVT %s fallida: %s", t, exc)
                 continue
-            resultados[t] = fondo
+            results[t] = fondo
             pbfs[t] = pbf
 
     mosaico = np.zeros((alto_px, ancho_px, 4), dtype="uint8")
-    for t, rgba in resultados.items():
-        x0 = (t.x - tx_min) * _TAM_TILE
-        y0 = (t.y - ty_min) * _TAM_TILE
-        mosaico[y0:y0 + _TAM_TILE, x0:x0 + _TAM_TILE] = rgba
+    for t, rgba in results.items():
+        x0 = (t.x - tx_min) * _TILE_SIZE
+        y0 = (t.y - ty_min) * _TILE_SIZE
+        mosaico[y0:y0 + _TILE_SIZE, x0:x0 + _TILE_SIZE] = rgba
 
     decods: dict[tuple[int, int, int], Any] = {}
     for t, pbf in pbfs.items():
@@ -816,12 +816,12 @@ def fetch_xyzvectortiles(
             decods[t] = decode(pbf)
         except Exception:
             decods[t] = None
-    etiquetas = _renderizar_etiquetas(
-        estilo, decods, zoom, tx_min, ty_min, ancho_px, alto_px,
+    labels = _render_labels(
+        style, decods, zoom, tx_min, ty_min, ancho_px, alto_px,
     )
-    if etiquetas.any():
+    if labels.any():
         mosaico = np.asarray(
-            _componer(Image.fromarray(mosaico), Image.fromarray(etiquetas))
+            _compose(Image.fromarray(mosaico), Image.fromarray(labels))
         )
 
     b0 = mercantile.xy_bounds(mercantile.Tile(tx_min, ty_min, zoom))

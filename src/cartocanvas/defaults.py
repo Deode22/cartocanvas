@@ -4,38 +4,37 @@ from __future__ import annotations
 
 # Capas base por defecto (se pueden sustituir por completo en CartoMap).
 # Mapa principal: PNOA Máxima Actualidad (IGN WMS).
-DEFAULT_CAPAS_PRINCIPALES: list[dict] = [
+DEFAULT_MAIN_LAYERS: list[dict] = [
     {
-        "tipo": "wms",
+        "type": "wms",
         "url": "https://www.ign.es/wms-inspire/pnoa-ma",
-        "capa": "OI.OrthoimageCoverage",
-        "nombre": "PNOA Máxima Actualidad",
-        "opacidad": 1.0,
-        "atribucion": "© IGN · PNOA MA",
+        "layer": "OI.OrthoimageCoverage",
+        "name": "PNOA Máxima Actualidad",
+        "opacity": 1.0,
+        "attribution": "© IGN · PNOA MA",
     },
 ]
 
-# Mapa de situacion: Esri Community Map (ArcGIS, teselas vectoriales MVT
-# con estilo cartográfico y etiquetas).
-DEFAULT_CAPAS_SITUACION: list[dict] = [
+# Default locator: Esri Community Map (ArcGIS vector tiles).
+DEFAULT_LOCATOR_LAYERS: list[dict] = [
     {
-        "tipo": "xyzvectortiles",
+        "type": "xyzvectortiles",
         "url": (
             "https://basemaps.arcgis.com/arcgis/rest/services/"
             "World_Basemap_v2/VectorTileServer/tile/{z}/{y}/{x}.pbf"
         ),
-        "estilo_url": (
+        "style_url": (
             "https://www.arcgis.com/sharing/rest/content/items/"
             "273bf8d5c8ac400183fc24e109d20bcf/resources/styles/root.json"
         ),
-        "nombre": "Esri Community Map",
+        "name": "Esri Community Map",
         "max_zoom": 14,
-        "atribucion": "(C) Esri Community Map",
+        "attribution": "(C) Esri Community Map",
     },
 ]
 
 # Escalas redondas aceptadas para el mapa principal.
-ESCALAS = [
+SCALES = [
     1000,
     2000,
     2500,
@@ -64,49 +63,49 @@ ESCALAS = [
 ]
 
 # Escala por defecto del mapa de situacion.
-ESCALA_SITUACION_DEFECTO = 8_000_000
+DEFAULT_LOCATOR_SCALE = 8_000_000
 
 # Pasos de reticula (metros) segun el ancho del mapa principal.
-PASOS_RETICULA = [
+GRID_STEPS = [
     100, 250, 500, 1000, 2000, 5000, 10000, 25000, 50000, 100000,
     250000, 500000, 1000000,
 ]
-PASOS_RETICULA_SITUACION = [100_000, 250_000, 500_000, 1_000_000]
+LOCATOR_GRID_STEPS = [100_000, 250_000, 500_000, 1_000_000]
 # Target number of coordinate labels on each edge of the main map. Both axes
 # are computed independently so the bottom and left edges show a similar count
 # regardless of extent, paper size, orientation or template.
-RETICULA_ETIQUETAS_OBJETIVO = 6
+TARGET_GRID_LABELS = 6
 
 # Barra de escala: tramo minimo por segmento (evita solape de etiquetas) y
 # ancho maximo total de la barra.
-TRAMO_OBJETIVO_SEG_MM = 6.0
-ANCHO_MAX_BARRA_MM = 60.0
+TARGET_SEGMENT_MM = 6.0
+MAX_SCALE_BAR_WIDTH_MM = 60.0
 
 # Identidad visual por defecto.
 # Palette: deep navy for structure, warm paper for maps, a single terracotta
 # accent, and neutral greys for rules and secondary type.
-COLOR_CORPORATIVO = "#1f3864"
-COLOR_ACENTO = "#C8553D"
-COLOR_GRIS = "#9aa5b6"
-COLOR_TEXTO = "#1a1a1a"
-COLOR_MUTED = "#555555"
-COLOR_LINEA = "#c9cfdb"
-COLOR_FONDO = "#FDFAF5"
-COLOR_MARCADOR = "#e0121a"
-COLOR_PAPEL = "#FFFFFF"
-COLOR_PANEL = "#FFFFFF"
-COLOR_PANEL_SUAVE = "#F4F6FA"
-FUENTE_TITULOS = "DejaVu Sans"
-FUENTE_CUERPO = "DejaVu Sans"
+CORPORATE_COLOR = "#1f3864"
+ACCENT_COLOR = "#C8553D"
+GRID_COLOR = "#9aa5b6"
+TEXT_COLOR = "#1a1a1a"
+MUTED_COLOR = "#555555"
+LINE_COLOR = "#c9cfdb"
+BACKGROUND_COLOR = "#FDFAF5"
+MARKER_COLOR = "#e0121a"
+PAPER_COLOR = "#FFFFFF"
+PANEL_COLOR = "#FFFFFF"
+SOFT_PANEL_COLOR = "#F4F6FA"
+TITLE_FONT = "DejaVu Sans"
+BODY_FONT = "DejaVu Sans"
 
 # ---------------------------------------------------------------------------
 # Design system (A4 reference, scaled by Layout.factor_tipografico)
 # ---------------------------------------------------------------------------
 
 # Spacing rhythm.
-MARGEN_MM = 7.0
+MARGIN_MM = 7.0
 PANEL_PADDING_MM = 3.0
-CABECERA_MM = 4.5
+HEADER_MM = 4.5
 ROW_MM = 5.0
 
 # Stroke weights (points).

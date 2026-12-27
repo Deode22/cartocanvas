@@ -18,39 +18,39 @@ except ImportError:  # pragma: no cover
     import cartocanvas as cc
 
 
-def salida(nombre: str) -> str:
+def output(name: str) -> str:
     """Path to the PDF: ``examples/output/<nombre>/<nombre>.pdf``."""
-    d = os.path.join(OUTPUT, nombre)
+    d = os.path.join(OUTPUT, name)
     os.makedirs(d, exist_ok=True)
-    return os.path.join(d, f"{nombre}.pdf")
+    return os.path.join(d, f"{name}.pdf")
 
 
 def plano_base(
-    nombre: str,
+    name: str,
     *,
-    leyenda,
-    titulo=None,
-    subtitulo=None,
-    empresa=None,
+    legend,
+    title=None,
+    subtitle=None,
+    company=None,
     layout="normalized",
-    formato="A4",
+    format="A4",
     **kwargs,
 ) -> cc.CartoMap:
     """CartoMap with the defaults shared by the visual test examples."""
     return cc.CartoMap(
-        salida=salida(nombre),
-        titulo=titulo or "Plano de prueba",
-        subtitulo=subtitulo or "Suite de tests CartoCanvas",
-        empresa=empresa or "CartoCanvas S.L.",
-        leyenda=leyenda,
+        output=output(name),
+        title=title or "Plano de prueba",
+        subtitle=subtitle or "Suite de tests CartoCanvas",
+        company=company or "CartoCanvas S.L.",
+        legend=legend,
         layout=layout,
-        formato=formato,
+        format=format,
         cache_dir=CACHE,
         **kwargs,
     )
 
 
-def poligono_zona():
+def zone_polygon():
     """GeoDataFrame with a polygon around the RUSLE raster.
 
     Combines raster and geometry in the same map without letting distant

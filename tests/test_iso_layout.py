@@ -13,15 +13,15 @@ import numpy as np
 import pytest
 from shapely.geometry import box
 
-from cartocanvas.canvas import CartoMap, Dato
+from cartocanvas.canvas import CartoMap, DataRow
 from cartocanvas.exceptions import LayoutError
 from cartocanvas.layout import Layout
 from cartocanvas.styles import (
-    Clase,
-    Estilo,
-    Geometria,
-    Leyenda,
-    RasterPaleta,
+    Geometry,
+    Legend,
+    LegendClass,
+    RasterPalette,
+    Style,
 )
 
 ISO_TEMPLATES = (
@@ -61,7 +61,7 @@ CONTENIDO_ESTRES = {
 }
 
 
-def _solapan(a: dict, b: dict) -> bool:
+def _overlaps(a: dict, b: dict) -> bool:
     ox = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
     oy = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
     return ox > 1e-6 and oy > 1e-6
@@ -89,7 +89,7 @@ def _native_orientation(template: str) -> str:
 
 class TestIsoAliasesAndFlags:
     @pytest.mark.parametrize(
-        "nombre,orientacion,esperado",
+        "name,orientation,esperado",
         [
             ("iso-norm", "horizontal", "iso_normalized"),
             ("iso-norm", "vertical", "vertical_iso_normalized"),
@@ -98,9 +98,9 @@ class TestIsoAliasesAndFlags:
             ("iso_normalized", "vertical", "vertical_iso_normalized"),
         ],
     )
-    def test_aliases(self, nombre, orientacion, esperado):
-        lay = Layout.cargar(nombre, "A4", orientacion=orientacion)
-        assert lay.plantilla == esperado
+    def test_aliases(self, name, orientation, esperado):
+        lay = Layout.load(name, "A4", orientation=orientation)
+        assert lay.template == esperado
         assert lay.iso
 
     @pytest.mark.parametrize(
@@ -114,46 +114,46 @@ class TestIsoAliasesAndFlags:
     def test_iso_norm_flag_upgrades_normalized_only(
         self, base, iso_norm, esperado
     ):
-        lay = Layout.cargar(
-            base, "A4", orientacion="horizontal", iso_norm=iso_norm
+        lay = Layout.load(
+            base, "A4", orientation="horizontal", iso_norm=iso_norm
         )
-        assert lay.plantilla == esperado
+        assert lay.template == esperado
         assert bool(lay.iso) is iso_norm
 
     def test_iso_norm_flag_vertical_dispatch(self):
-        assert Layout.cargar(
-            "normalized", "A4", orientacion="vertical", iso_norm=True
-        ).plantilla == "vertical_iso_normalized"
+        assert Layout.load(
+            "normalized", "A4", orientation="vertical", iso_norm=True
+        ).template == "vertical_iso_normalized"
 
     def test_poster_iso_variant_removed(self):
         with pytest.raises(LayoutError):
-            Layout.cargar("iso-poster", "A4")
+            Layout.load("iso-poster", "A4")
         with pytest.raises(LayoutError):
-            Layout.cargar("poster", "A4", iso_norm=True)
+            Layout.load("poster", "A4", iso_norm=True)
         with pytest.raises(LayoutError):
-            Layout.cargar("vertical_poster", "A4", iso_norm=True)
+            Layout.load("vertical_poster", "A4", iso_norm=True)
 
     def test_vertical_iso_template_rejects_horizontal(self):
         with pytest.raises(LayoutError):
-            Layout.cargar(
-                "vertical_iso_normalized", "A4", orientacion="horizontal"
+            Layout.load(
+                "vertical_iso_normalized", "A4", orientation="horizontal"
             )
 
     def test_json_layout_with_iso_flag_rejected(self):
         with pytest.raises(LayoutError):
-            Layout.cargar("a4_landscape", "A4", iso_norm=True)
+            Layout.load("a4_landscape", "A4", iso_norm=True)
 
 
 class TestIsoGeometry:
     @pytest.mark.parametrize("template", ISO_TEMPLATES)
-    @pytest.mark.parametrize("formato", FORMATS)
+    @pytest.mark.parametrize("format", FORMATS)
     @pytest.mark.parametrize("estres", (False, True))
-    def test_frame_margins_and_title_block(self, template, formato, estres):
-        lay = Layout.cargar(
+    def test_frame_margins_and_title_block(self, template, format, estres):
+        lay = Layout.load(
             template,
-            formato,
-            orientacion=_native_orientation(template),
-            contenido=CONTENIDO_ESTRES if estres else None,
+            format,
+            orientation=_native_orientation(template),
+            content=CONTENIDO_ESTRES if estres else None,
         )
         iso = lay.iso
         marco = iso["marco"]
@@ -174,109 +174,109 @@ class TestIsoGeometry:
         assert tb["x1"] - tb["x0"] > 20.0
         assert tb["y1"] - tb["y0"] > 20.0
 
-        mx0, my0, mx1, my1 = lay.zona_mm("mapa_principal")
-        mapa = {"x0": mx0, "y0": my0, "x1": mx1, "y1": my1}
+        mx0, my0, mx1, my1 = lay.zone_mm("mapa_principal")
+        map_obj = {"x0": mx0, "y0": my0, "x1": mx1, "y1": my1}
         assert mx0 >= marco["x"] - 1e-6
         assert my0 >= marco["y"] - 1e-6
         assert mx1 <= marco["x"] + marco["w"] + 1e-6
         assert my1 <= marco["y"] + marco["h"] + 1e-6
         assert my1 > my0 + 20.0
-        assert not _solapan(mapa, tb)
+        assert not _overlaps(map_obj, tb)
 
-        filas = lay.resolver_cajetin({}) if "cajetin" in lay.zonas else {}
-        items = list(filas.items())
+        rows = lay.resolve_title_block({}) if "cajetin" in lay.zones else {}
+        items = list(rows.items())
         for rid, r in items:
             assert r["h"] > 0, rid
             assert r["x0"] >= marco["x"] - 1e-6, rid
             assert r["y0"] >= marco["y"] - 1e-6, rid
             assert r["x1"] <= marco["x"] + marco["w"] + 1e-6, rid
             assert r["y1"] <= marco["y"] + marco["h"] + 1e-6, rid
-            assert not _solapan(r, tb), f"{rid} overlaps title block"
-            assert not _solapan(r, mapa), f"{rid} overlaps map"
+            assert not _overlaps(r, tb), f"{rid} overlaps title block"
+            assert not _overlaps(r, map_obj), f"{rid} overlaps map"
         for i, (ida, a) in enumerate(items):
             for idb, b in items[i + 1:]:
-                assert not _solapan(a, b), f"{ida} overlaps {idb}"
+                assert not _overlaps(a, b), f"{ida} overlaps {idb}"
 
     def test_title_block_keeps_map_dominant(self):
         for template in ISO_TEMPLATES:
-            for formato in FORMATS:
-                lay = Layout.cargar(
-                    template, formato,
-                    orientacion=_native_orientation(template),
+            for format in FORMATS:
+                lay = Layout.load(
+                    template, format,
+                    orientation=_native_orientation(template),
                 )
-                _, my0, _, my1 = lay.zona_mm("mapa_principal")
+                _, my0, _, my1 = lay.zone_mm("mapa_principal")
                 assert my1 - my0 > 0.30 * lay.page_h
 
 
 def test_iso_projection_uses_compact_epsg_code():
     from pyproj import CRS
 
-    assert CartoMap._proyeccion_corta(CRS.from_epsg(25831)) == "EPSG:25831"
+    assert CartoMap._compact_projection(CRS.from_epsg(25831)) == "EPSG:25831"
 
 
 def test_iso_chrome_is_monochrome():
-    lay = Layout.cargar("iso-norm", "A4")
-    plano = CartoMap(
+    lay = Layout.load("iso-norm", "A4")
+    map_obj = CartoMap(
         layout="iso-norm",
-        estilo=Estilo(color_corporativo="#C8672F", color_acento="#E6A15A"),
+        style=Style(corporate_color="#C8672F", accent_color="#E6A15A"),
     )
-    estilo = plano._estilo_para_layout(lay)
-    assert estilo.color_corporativo == "#111111"
-    assert estilo.color_acento == "#111111"
-    assert estilo.color_marcador == "#1A1A1A"
-    assert estilo.color_papel == "#FFFFFF"
-    assert estilo.sombra_placa is False
+    style = map_obj._style_for_layout(lay)
+    assert style.corporate_color == "#111111"
+    assert style.accent_color == "#111111"
+    assert style.marker_color == "#1A1A1A"
+    assert style.paper_color == "#FFFFFF"
+    assert style.plate_shadow is False
 
 
-def test_iso_render_smoke(hacer_tiff, tmp_path):
-    datos = np.linspace(0, 100, 32 * 32, dtype="float32").reshape(32, 32)
-    ruta = hacer_tiff(datos, (431000, 4093000, 432000, 4094000))
+def test_iso_render_smoke(make_tiff, tmp_path):
+    metadata = np.linspace(0, 100, 32 * 32, dtype="float32").reshape(32, 32)
+    path = make_tiff(metadata, (431000, 4093000, 432000, 4094000))
     gdf = gpd.GeoDataFrame(
         geometry=[box(431150, 4093150, 431700, 4093700)],
         crs="EPSG:25830",
     )
-    leyenda = Leyenda(
-        titulo="USOS",
-        entradas=[
-            RasterPaleta(
-                str(ruta),
-                clases=[
-                    Clase(0, 50, etiqueta="Bajo"),
-                    Clase(50, 100, etiqueta="Alto"),
+    legend = Legend(
+        title="USOS",
+        entries=[
+            RasterPalette(
+                str(path),
+                classes=[
+                    LegendClass(0, 50, label="Bajo"),
+                    LegendClass(50, 100, label="Alto"),
                 ],
             ),
-            Geometria(gdf, relleno="none", borde="#b3261e"),
+            Geometry(gdf, fill="none", stroke="#b3261e"),
         ],
     )
-    for layout, orientacion in (
+    for layout, orientation in (
         ("iso-norm", "horizontal"),
         ("iso-norm", "vertical"),
     ):
-        salida = tmp_path / f"{layout}_{orientacion}.png"
-        plano = CartoMap(
-            salida=str(tmp_path / f"{layout}_{orientacion}.pdf"),
-            salida_png=str(salida),
-            titulo="Study of soil erosion",
-            subtitulo="Granada region - current scenario",
-            empresa="CartoCanvas S.L.",
-            autor="Mapping Unit",
-            aprobador="Technical Director",
-            tipo_documento="Cartographic plan",
-            codigo_plano="CC-ER-2026-001",
+        output = tmp_path / f"{layout}_{orientation}.png"
+        map_obj = CartoMap(
+            output=str(tmp_path / f"{layout}_{orientation}.pdf"),
+            output_png=str(output),
+            title="Study of soil erosion",
+            subtitle="Granada region - current scenario",
+            company="CartoCanvas S.L.",
+            author="Mapping Unit",
+            approver="Technical Director",
+            document_type="Cartographic plan",
+            drawing_code="CC-ER-2026-001",
             version="2.3",
-            fecha="2026-12-24",
-            leyenda=leyenda,
-            datos=[Dato("Area", "16 km2")],
-            notas="Sample note for the ISO title block.",
-            fuente_datos="RUSLE 2026 (simulated data)",
-            capas_principales=[],
-            capas_situacion=[],
+            date="2026-12-24",
+            legend=legend,
+            metadata=[DataRow("Area", "16 km2")],
+            notes="Sample note for the ISO title block.",
+            data_source="RUSLE 2026 (simulated data)",
+            main_layers=[],
+            locator_layers=[],
             layout=layout,
-            formato="A4",
-            orientacion=orientacion,
+            format="A4",
+            orientation=orientation,
             dpi=60,
         )
-        plano.generar()
-        assert salida.exists() and salida.stat().st_size > 2000
-        assert math.isfinite(plano.escala)
-        assert plano._layout.iso
+        map_obj.generate()
+        assert output.exists() and output.stat().st_size > 2000
+        assert math.isfinite(map_obj.scale)
+        assert map_obj._get_layout.iso

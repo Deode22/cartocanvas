@@ -11,110 +11,110 @@ import pytest
 from cartocanvas.mvt import (
     _color_alpha,
     _color_rgb,
-    _evaluar_filtro,
-    _evaluar_zoom,
-    _expandir_subdominio,
-    _interpolar,
-    _texto_etiqueta,
+    _evaluate_filter,
+    _evaluate_zoom,
+    _expand_subdomain,
+    _interpolate,
+    _label_text,
 )
 
 
 class TestEvaluarZoom:
     def test_valor_simple(self):
-        assert _evaluar_zoom(10, 5) == 10
-        assert _evaluar_zoom("red", 5) == "red"
+        assert _evaluate_zoom(10, 5) == 10
+        assert _evaluate_zoom("red", 5) == "red"
 
     def test_stops_clamp(self):
         spec = {"stops": [[10, 1], [15, 5]]}
-        assert _evaluar_zoom(spec, 8) == 1
-        assert _evaluar_zoom(spec, 20) == 5
+        assert _evaluate_zoom(spec, 8) == 1
+        assert _evaluate_zoom(spec, 20) == 5
 
     def test_stops_interpola(self):
         spec = {"stops": [[10, 0], [20, 100]]}
-        assert _evaluar_zoom(spec, 15) == 50
+        assert _evaluate_zoom(spec, 15) == 50
 
     def test_stops_interpola_colores(self):
         spec = {"stops": [[0, "#000000"], [10, "#ffffff"]]}
-        assert _evaluar_zoom(spec, 5) == (128, 128, 128)
+        assert _evaluate_zoom(spec, 5) == (128, 128, 128)
 
     def test_stops_base_exponencial(self):
         spec = {"base": 2, "stops": [[0, 0], [10, 10]]}
         # t = (2^5 - 1)/(2^10 - 1) = 31/1023 ~= 0.0303 -> valor ~0.303
-        assert _evaluar_zoom(spec, 5) == pytest.approx(0.303, abs=1e-3)
+        assert _evaluate_zoom(spec, 5) == pytest.approx(0.303, abs=1e-3)
 
     def test_stops_vacios(self):
-        assert _evaluar_zoom({"stops": []}, 5) is None
+        assert _evaluate_zoom({"stops": []}, 5) is None
 
 
 class TestTextoEtiqueta:
     def test_cadena_con_llaves(self):
-        assert _texto_etiqueta("Hola {nombre}", {"nombre": "Mundo"}) == \
+        assert _label_text("Hola {nombre}", {"nombre": "Mundo"}) == \
             "Hola Mundo"
 
     def test_get(self):
-        assert _texto_etiqueta(["get", "name"], {"name": "Madrid"}) == "Madrid"
+        assert _label_text(["get", "name"], {"name": "Madrid"}) == "Madrid"
 
     def test_get_ausente(self):
-        assert _texto_etiqueta(["get", "name"], {}) == ""
+        assert _label_text(["get", "name"], {}) == ""
 
     def test_to_string(self):
-        assert _texto_etiqueta(["to-string", 42], {}) == "42"
+        assert _label_text(["to-string", 42], {}) == "42"
 
     def test_coalesce(self):
         spec = ["coalesce", ["get", "a"], ["get", "b"]]
-        assert _texto_etiqueta(spec, {"b": "fallback"}) == "fallback"
-        assert _texto_etiqueta(spec, {}) == ""
+        assert _label_text(spec, {"b": "fallback"}) == "fallback"
+        assert _label_text(spec, {}) == ""
 
     def test_concat(self):
         spec = ["concat", ["get", "a"], " ", ["get", "b"]]
-        assert _texto_etiqueta(spec, {"a": "x", "b": "y"}) == "x y"
+        assert _label_text(spec, {"a": "x", "b": "y"}) == "x y"
 
     def test_format(self):
         spec = ["format", ["get", "a"], ["get", "b"]]
-        assert _texto_etiqueta(spec, {"a": "A", "b": "B"}) == "AB"
+        assert _label_text(spec, {"a": "A", "b": "B"}) == "AB"
 
     def test_literal(self):
-        assert _texto_etiqueta(["literal", "fijo"], {}) == "fijo"
+        assert _label_text(["literal", "fijo"], {}) == "fijo"
 
     def test_valor_plano(self):
-        assert _texto_etiqueta(123, {}) == "123"
-        assert _texto_etiqueta(None, {}) == ""
+        assert _label_text(123, {}) == "123"
+        assert _label_text(None, {}) == ""
 
 
 class TestFiltros:
     def test_sin_filtro(self):
-        assert _evaluar_filtro(None, {}) is True
+        assert _evaluate_filter(None, {}) is True
 
     def test_comparacion(self):
-        assert _evaluar_filtro(["==", "tipo", "agua"], {"tipo": "agua"})
-        assert not _evaluar_filtro(["==", "tipo", "agua"], {"tipo": "suelo"})
-        assert _evaluar_filtro(["!=", "tipo", "agua"], {"tipo": "suelo"})
+        assert _evaluate_filter(["==", "tipo", "agua"], {"tipo": "agua"})
+        assert not _evaluate_filter(["==", "tipo", "agua"], {"tipo": "suelo"})
+        assert _evaluate_filter(["!=", "tipo", "agua"], {"tipo": "suelo"})
 
     def test_numerica(self):
-        assert _evaluar_filtro([">", "pob", 1000], {"pob": "5000"})
-        assert not _evaluar_filtro([">", "pob", 1000], {"pob": "500"})
-        assert _evaluar_filtro(["<=", "pob", 1000], {"pob": "500"})
+        assert _evaluate_filter([">", "pob", 1000], {"pob": "5000"})
+        assert not _evaluate_filter([">", "pob", 1000], {"pob": "500"})
+        assert _evaluate_filter(["<=", "pob", 1000], {"pob": "500"})
 
     def test_has(self):
-        assert _evaluar_filtro(["has", "name"], {"name": "x"})
-        assert not _evaluar_filtro(["has", "name"], {})
+        assert _evaluate_filter(["has", "name"], {"name": "x"})
+        assert not _evaluate_filter(["has", "name"], {})
 
     def test_in(self):
-        assert _evaluar_filtro(["in", "clase", "1", "2"], {"clase": "2"})
-        assert not _evaluar_filtro(["in", "clase", "1", "2"], {"clase": "3"})
-        assert _evaluar_filtro(["!in", "clase", "1", "2"], {"clase": "3"})
+        assert _evaluate_filter(["in", "clase", "1", "2"], {"clase": "2"})
+        assert not _evaluate_filter(["in", "clase", "1", "2"], {"clase": "3"})
+        assert _evaluate_filter(["!in", "clase", "1", "2"], {"clase": "3"})
 
     def test_combinadores(self):
         f = ["all", ["==", "a", 1], ["==", "b", 2]]
-        assert _evaluar_filtro(f, {"a": 1, "b": 2})
-        assert not _evaluar_filtro(f, {"a": 1, "b": 3})
+        assert _evaluate_filter(f, {"a": 1, "b": 2})
+        assert not _evaluate_filter(f, {"a": 1, "b": 3})
         f2 = ["any", ["==", "a", 1], ["==", "b", 2]]
-        assert _evaluar_filtro(f2, {"a": 1, "b": 3})
+        assert _evaluate_filter(f2, {"a": 1, "b": 3})
         f3 = ["none", ["==", "a", 1], ["==", "b", 2]]
-        assert _evaluar_filtro(f3, {"a": 3, "b": 3})
+        assert _evaluate_filter(f3, {"a": 3, "b": 3})
 
     def test_negacion(self):
-        assert _evaluar_filtro(["!", ["==", "a", 1]], {"a": 2})
+        assert _evaluate_filter(["!", ["==", "a", 1]], {"a": 2})
 
 
 class TestColores:
@@ -149,25 +149,25 @@ class TestColores:
 
 class TestInterpolar:
     def test_numeros(self):
-        assert _interpolar(0, 10, 0.5) == 5
+        assert _interpolate(0, 10, 0.5) == 5
 
     def test_colores(self):
-        assert _interpolar("#000000", "#ffffff", 0.5) == (128, 128, 128)
+        assert _interpolate("#000000", "#ffffff", 0.5) == (128, 128, 128)
 
 
 class TestSubdominio:
     def test_expande_s(self):
-        assert _expandir_subdominio("http://{s}.tile/x", 0) == \
+        assert _expand_subdomain("http://{s}.tile/x", 0) == \
             "http://a.tile/x"
-        assert _expandir_subdominio("http://{s}.tile/x", 1) == \
+        assert _expand_subdomain("http://{s}.tile/x", 1) == \
             "http://b.tile/x"
-        assert _expandir_subdominio("http://{s}.tile/x", 2) == \
+        assert _expand_subdomain("http://{s}.tile/x", 2) == \
             "http://c.tile/x"
-        assert _expandir_subdominio("http://{s}.tile/x", 3) == \
+        assert _expand_subdomain("http://{s}.tile/x", 3) == \
             "http://a.tile/x"
 
     def test_sin_s(self):
-        assert _expandir_subdominio("http://tile.test/x", 0) == \
+        assert _expand_subdomain("http://tile.test/x", 0) == \
             "http://tile.test/x"
 
 
@@ -176,7 +176,7 @@ class TestRenderizado:
         from mapbox_vector_tile import encode
         from shapely.geometry import Polygon
 
-        from cartocanvas.mvt import _TAM_TILE, _renderizar_tile
+        from cartocanvas.mvt import _TILE_SIZE, _render_tile
 
         pbf = encode(
             [
@@ -194,7 +194,7 @@ class TestRenderizado:
                 }
             ]
         )
-        estilo = {
+        style = {
             "layers": [
                 {
                     "id": "agua",
@@ -204,10 +204,10 @@ class TestRenderizado:
                 }
             ]
         }
-        out = _renderizar_tile(pbf, estilo, 0)
-        assert out.shape == (_TAM_TILE, _TAM_TILE, 4)
+        out = _render_tile(pbf, style, 0)
+        assert out.shape == (_TILE_SIZE, _TILE_SIZE, 4)
         # El centro debe estar pintado de rojo semitransparente.
-        r, g, b, a = (int(v) for v in out[_TAM_TILE // 2, _TAM_TILE // 2])
+        r, g, b, a = (int(v) for v in out[_TILE_SIZE // 2, _TILE_SIZE // 2])
         assert r > g and r > b
         assert a > 0
 
@@ -215,7 +215,7 @@ class TestRenderizado:
         from mapbox_vector_tile import encode
         from shapely.geometry import Polygon
 
-        from cartocanvas.mvt import _renderizar_tile
+        from cartocanvas.mvt import _render_tile
 
         pbf = encode(
             [
@@ -233,7 +233,7 @@ class TestRenderizado:
                 }
             ]
         )
-        estilo = {
+        style = {
             "layers": [
                 {
                     "id": "agua",
@@ -244,16 +244,16 @@ class TestRenderizado:
                 }
             ]
         }
-        out = _renderizar_tile(pbf, estilo, 0)
+        out = _render_tile(pbf, style, 0)
         assert not out[..., 3].any()
 
     def test_componer_respeto_tamano(self):
-        from cartocanvas.mvt import _componer
+        from cartocanvas.mvt import _compose
 
         base = np.zeros((4, 4, 4), dtype="uint8")
-        capa = np.zeros((4, 4, 4), dtype="uint8")
-        capa[:, :, 3] = 255
-        capa[:, :, :3] = 255
-        out = _componer(base, capa)
+        layer = np.zeros((4, 4, 4), dtype="uint8")
+        layer[:, :, 3] = 255
+        layer[:, :, :3] = 255
+        out = _compose(base, layer)
         assert np.asarray(out).shape == (4, 4, 4)
         assert tuple(int(v) for v in np.asarray(out)[0, 0]) == (255, 255, 255, 255)

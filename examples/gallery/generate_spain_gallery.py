@@ -39,88 +39,88 @@ SAMPLES = [
 ]
 
 
-def _datos_reales():
-    municipios = gpd.read_file(DATA / "vega_granada_municipios.geojson")
-    granada = municipios[municipios["name"] == "Granada"].copy()
-    return municipios, granada
+def _load_real_data():
+    municipalities = gpd.read_file(DATA / "vega_granada_municipios.geojson")
+    granada = municipalities[municipalities["name"] == "Granada"].copy()
+    return municipalities, granada
 
 
-def _plano(
+def _build_map(
     template: str,
-    formato: str,
-    orientacion: str,
+    format: str,
+    orientation: str,
     scenario: str,
-    salida: Path,
-    municipios: gpd.GeoDataFrame,
+    output: Path,
+    municipalities: gpd.GeoDataFrame,
     granada: gpd.GeoDataFrame,
 ) -> cc.CartoMap:
-    leyenda = cc.Leyenda(
-        titulo="TÉRMINOS MUNICIPALES",
-        entradas=[
-            cc.Geometria(
-                municipios,
-                relleno="#f59e0b",
-                borde="#7c2d12",
-                borde_grosor=0.7,
-                opacidad=0.10,
-                etiqueta="Vega de Granada · 7 municipios reales",
+    legend = cc.Legend(
+        title="TÉRMINOS MUNICIPALES",
+        entries=[
+            cc.Geometry(
+                municipalities,
+                fill="#f59e0b",
+                stroke="#7c2d12",
+                stroke_width=0.7,
+                opacity=0.10,
+                label="Vega de Granada · 7 municipios reales",
             ),
-            cc.Geometria(
+            cc.Geometry(
                 granada,
-                relleno="#C8553D",
-                borde="#7f1d1d",
-                borde_grosor=1.0,
-                opacidad=0.30,
-                etiqueta="Término municipal de Granada",
+                fill="#C8553D",
+                stroke="#7f1d1d",
+                stroke_width=1.0,
+                opacity=0.30,
+                label="Término municipal de Granada",
             ),
         ],
     )
     comun = {
-        "salida": str(salida),
-        "salida_png": str(salida.with_suffix(".png")),
-        "leyenda": leyenda,
+        "output": str(output),
+        "output_png": str(output.with_suffix(".png")),
+        "legend": legend,
         "layout": template,
-        "formato": formato,
-        "orientacion": orientacion,
+        "format": format,
+        "orientation": orientation,
         "dpi": DPI,
         "cache_dir": str(EXAMPLES / ".cache"),
-        "escala_situacion": 1_500_000,
+        "locator_scale": 1_500_000,
         "crs": "auto",
         "lang": "ES",
     }
     if scenario == "minimo":
         return cc.CartoMap(
             **comun,
-            titulo="Vega de Granada",
-            bloques=cc.Bloques(
-                titulo=True, subtitulo=False, empresa=False, leyenda=True,
-                situacion=False, escala=True, norte=False, datos=False,
-                fuentes=False, notas=False, logo=False,
+            title="Vega de Granada",
+            blocks=cc.Blocks(
+                title=True, subtitle=False, company=False, legend=True,
+                locator=False, scale=True, north=False, metadata=False,
+                sources=False, notes=False, logo=False,
             ),
-            fuente_datos="Límites municipales reales (OpenStreetMap)",
+            data_source="Límites municipales reales (OpenStreetMap)",
         )
     return cc.CartoMap(
         **comun,
-        titulo="Términos municipales de la Vega de Granada",
-        subtitulo="Granada · Andalucía · España",
-        empresa="CartoCanvas · ejemplo con datos reales",
-        datos=[
-            cc.Dato("Ámbito", "Vega de Granada"),
-            cc.Dato("Provincia", "Granada"),
-            cc.Dato("Municipios", "7"),
-            cc.Dato("Fuente límites", "OpenStreetMap"),
+        title="Términos municipales de la Vega de Granada",
+        subtitle="Granada · Andalucía · España",
+        company="CartoCanvas · ejemplo con datos reales",
+        metadata=[
+            cc.DataRow("Ámbito", "Vega de Granada"),
+            cc.DataRow("Provincia", "Granada"),
+            cc.DataRow("Municipios", "7"),
+            cc.DataRow("Fuente límites", "OpenStreetMap"),
         ],
-        notas=(
+        notes=(
             "Prueba de integración con geometrías municipales reales de "
             "España sobre ortofoto Esri/IGN y teselas vectoriales en el "
             "mapa de situación."
         ),
-        fuente_datos=(
+        data_source=(
             "Límites municipales reales (OpenStreetMap) · PNOA Máxima "
             "Actualidad (IGN WMS) · Localizador Esri Community Map (ArcGIS)"
         ),
-        autor="CartoCanvas",
-        codigo_plano="CC-GR-2026-001",
+        author="CartoCanvas",
+        drawing_code="CC-GR-2026-001",
         version="1.0",
     )
 
@@ -129,18 +129,18 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     for old in list(OUT.glob("*.pdf")) + list(OUT.glob("*.png")):
         old.unlink()
-    municipios, granada = _datos_reales()
+    municipalities, granada = _load_real_data()
     total = 0
-    for template, formato, orientacion, scenario in SAMPLES:
-        nombre = f"espana_{template}_{formato}_{orientacion}_{scenario}"
-        salida = OUT / f"{nombre}.pdf"
-        plano = _plano(
-            template, formato, orientacion, scenario, salida,
-            municipios, granada,
+    for template, format, orientation, scenario in SAMPLES:
+        name = f"espana_{template}_{format}_{orientation}_{scenario}"
+        output = OUT / f"{name}.pdf"
+        map_obj = _build_map(
+            template, format, orientation, scenario, output,
+            municipalities, granada,
         )
-        plano.generar()
+        map_obj.generate()
         total += 1
-        print(f"[{total:02d}/{len(SAMPLES)}] {nombre}.pdf + .png")
+        print(f"[{total:02d}/{len(SAMPLES)}] {name}.pdf + .png")
     print(f"\nMuestras reales generadas en: {OUT} ({total * 2} archivos)")
 
 

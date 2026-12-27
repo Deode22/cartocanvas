@@ -35,28 +35,28 @@ TESTS = [
 def main() -> None:
     sys.path.insert(0, TESTING)
     solo = sys.argv[1] if len(sys.argv) > 1 else None
-    nombres = [t for t in TESTS if t == solo] if solo else TESTS
-    if not nombres:
+    names = [t for t in TESTS if t == solo] if solo else TESTS
+    if not names:
         print(f"El test '{solo}' no esta en TESTS")
         sys.exit(2)
 
     fallidos: list[tuple[str, BaseException]] = []
     t0 = time.time()
-    for nombre in nombres:
+    for name in names:
         ti = time.time()
         try:
-            importlib.import_module(nombre).main()
-            print(f"[OK]    {nombre} ({time.time() - ti:.1f} s)")
+            importlib.import_module(name).main()
+            print(f"[OK]    {name} ({time.time() - ti:.1f} s)")
         except Exception as exc:
-            fallidos.append((nombre, exc))
-            print(f"[FALLO] {nombre}: {exc!r} ({time.time() - ti:.1f} s)")
+            fallidos.append((name, exc))
+            print(f"[FALLO] {name}: {exc!r} ({time.time() - ti:.1f} s)")
     print(
-        f"\n{len(nombres) - len(fallidos)}/{len(nombres)} tests OK "
+        f"\n{len(names) - len(fallidos)}/{len(names)} tests OK "
         f"en {time.time() - t0:.1f} s"
     )
     if fallidos:
-        for nombre, exc in fallidos:
-            print(f"  - {nombre}: {exc!r}")
+        for name, exc in fallidos:
+            print(f"  - {name}: {exc!r}")
         sys.exit(1)
 
 

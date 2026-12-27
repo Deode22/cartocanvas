@@ -20,7 +20,7 @@ column dividers and configurable title shading, opacity and text colours.
     bottom cartouche band (metadata · legend/notes · locator · north/scale)
     plus a sources strip.
   - `poster` — editorial sheet with a **3/4 map + 1/4 vertical side panel**,
-    configurable on the right (default) or left (`panel_pos="left"`).
+    configurable on the right (default) or left (`panel_position="left"`).
   - `default` - classic layout with the title band above the map and a side
     cartouche, kept for backwards compatibility.
   - `iso-norm` (`iso_normalized`) - ISO 5457/7200 technical sheet with fixed
@@ -47,7 +47,7 @@ column dividers and configurable title shading, opacity and text colours.
   the editorial poster title card by default: a translucent tinted fill (the
   corporate colour at 10 % opacity), coloured corporate-navy title, muted
   subtitle/metadata and a slim terracotta accent bar. With
-  `cc.EstiloTitulo(...)` (or `cc.Estilo(estilo_titulo=...)`) you can set the
+  `cc.TitleStyle(...)` (or `cc.Style(title_style=...)`) you can set the
   background colour and its opacity, and the title/subtitle/metadata/accent
   colours. On `iso-norm`, chrome is forced to monochrome black/grey while
   data layers keep their colours.
@@ -95,44 +95,44 @@ xyzservices, pillow, shapely, geopandas, mapbox-vector-tile.
 ```python
 import cartocanvas as cc
 
-plano = cc.CartoMap(
-    salida="plano.pdf",                 # also writes plano_preview.png
-    titulo="Estudio de erosión de suelos",
-    subtitulo="Vega de Granada · escenario actual",
-    empresa="CartoCanvas S.L.",
+map_obj = cc.CartoMap(
+    output="plano.pdf",                 # also writes plano_preview.png
+    title="Estudio de erosión de suelos",
+    subtitle="Vega de Granada · escenario actual",
+    company="CartoCanvas S.L.",
     layout="normalized",                # horizontal by default; see templates
-    formato="A4",                       # A4 | A3
-    leyenda=cc.Leyenda(
-        titulo="EROSIÓN",
-        entradas=[
-            cc.RasterRampa(
+    format="A4",                       # A4 | A3
+    legend=cc.Legend(
+        title="EROSIÓN",
+        entries=[
+            cc.RasterRamp(
                 "rusle.tif", colormap="RdYlGn_r", vmin=0, vmax=100,
-                etiqueta="RUSLE (t/ha·año)",
+                label="RUSLE (t/ha·año)",
             ),
-            cc.Geometria(
-                "parcela.geojson", relleno="#1d4ed8", borde="#1e3a8a",
-                opacidad=0.2, etiqueta="Zona de estudio",
+            cc.Geometry(
+                "parcela.geojson", fill="#1d4ed8", stroke="#1e3a8a",
+                opacity=0.2, label="Zona de estudio",
             ),
         ],
     ),
-    datos=[cc.Dato("Superficie", ""), cc.Dato("Escenario", "Actual")],
-    notas="Datos de ejemplo para revisión.",
-    fuente_datos="Modelo RUSLE 2026",
-    codigo_plano="CC-ER-001",
+    metadata=[cc.DataRow("Superficie", ""), cc.DataRow("Escenario", "Actual")],
+    notes="Datos de ejemplo para revisión.",
+    data_source="Modelo RUSLE 2026",
+    drawing_code="CC-ER-001",
     version="1.0",
-    autor="Unidad de Cartografía",
+    author="Unidad de Cartografía",
     dpi=300,                            # PDF raster layers and PNG resolution
 )
-plano.generar()
+map_obj.generate()
 ```
 
-`generar()` returns the PDF path, or the PNG path when `salida` ends in
+`generate()` returns the PDF path, or the PNG path when `output` ends in
 `.png`. To choose the export paths explicitly:
 
 ```python
-plano = cc.CartoMap(
-    salida="output/plano.pdf",
-    salida_png="output/plano.png",       # optional explicit PNG path
+map_obj = cc.CartoMap(
+    output="output/plano.pdf",
+    output_png="output/plano.png",       # optional explicit PNG path
     dpi=300,                             # default 300 DPI
     dpi_png=150,                         # optional PNG-only resolution
 )
@@ -143,36 +143,36 @@ plano = cc.CartoMap(
 All templates use the editorial poster title card by default: a translucent
 tinted background (corporate colour at 10 % opacity), coloured title and
 subtitle, muted metadata and a terracotta accent bar. Customise its background
-shading, opacity and text colours once on the map or on the reusable `Estilo`:
+shading, opacity and text colours once on the map or on the reusable `Style`:
 
 ```python
-plano = cc.CartoMap(
-    salida="plano.pdf",
-    titulo="Estudio de erosión de suelos",
-    subtitulo="Vega de Granada · escenario actual",
-    empresa="CartoCanvas S.L.",
-    estilo_titulo=cc.EstiloTitulo(
-        color_fondo="#0f2a4a",           # None inherits Estilo.color_corporativo
-        opacidad_fondo=0.18,             # 0..1 translucency of the title card
-        color_texto="#0f2a4a",           # None inherits Estilo.color_corporativo
-        color_subtitulo="#555555",       # None inherits Estilo.color_muted
-        color_meta="#555555",            # None inherits Estilo.color_muted
-        color_acento="#C8553D",          # None inherits Estilo.color_acento
-        mostrar_acento=True,
+map_obj = cc.CartoMap(
+    output="plano.pdf",
+    title="Estudio de erosión de suelos",
+    subtitle="Vega de Granada · escenario actual",
+    company="CartoCanvas S.L.",
+    title_style=cc.TitleStyle(
+        background_color="#0f2a4a",           # None inherits Style.corporate_color
+        background_opacity=0.18,             # 0..1 translucency of the title card
+        text_color="#0f2a4a",           # None inherits Style.corporate_color
+        subtitle_color="#555555",       # None inherits Style.muted_color
+        meta_color="#555555",            # None inherits Style.muted_color
+        accent_color="#C8553D",          # None inherits Style.accent_color
+        show_accent=True,
     ),
     ...
 )
 
 # Equivalent reusable form:
-estilo = cc.Estilo(
-    color_corporativo="#1f3864",
-    estilo_titulo=cc.EstiloTitulo(opacidad_fondo=0.14),
+style = cc.Style(
+    corporate_color="#1f3864",
+    title_style=cc.TitleStyle(background_opacity=0.14),
 )
 ```
 
-`EstiloTitulo` is frozen: create a new one instead of mutating it. Invalid
-opacity values raise `ValueError`, and `CartoMap(estilo_titulo=...)` must be an
-`EstiloTitulo` instance. `iso-norm` sheets override the title/accent chrome to
+`TitleStyle` is frozen: create a new one instead of mutating it. Invalid
+opacity values raise `ValueError`, and `CartoMap(title_style=...)` must be an
+`TitleStyle` instance. `iso-norm` sheets override the title/accent chrome to
 monochrome black/grey regardless of the configured corporate colour.
 
 ## Templates and paper sizes
@@ -196,17 +196,17 @@ In `iso-norm`, chrome (north arrow, scale bar, panel headers and highlights)
 is forced to black/grey, while data layers keep their colours.
 
 ```python
-cc.CartoMap(layout="normalized", formato="A3", ...)                 # landscape
-cc.CartoMap(layout="vertical_normalized", formato="A4", ...)        # portrait
-cc.CartoMap(layout="vertical_poster", formato="A3", ...)            # portrait
-cc.CartoMap(layout="vertical_commercial", formato="A4", ...)        # portrait
-cc.CartoMap(layout="poster", formato="A4", panel_pos="left", ...)   # side panel left
-cc.CartoMap(layout="iso-norm", formato="A4", ...)                   # ISO technical
-cc.CartoMap(layout="iso-norm", formato="A4", orientacion="vertical", ...)
+cc.CartoMap(layout="normalized", format="A3", ...)                 # landscape
+cc.CartoMap(layout="vertical_normalized", format="A4", ...)        # portrait
+cc.CartoMap(layout="vertical_poster", format="A3", ...)            # portrait
+cc.CartoMap(layout="vertical_commercial", format="A4", ...)        # portrait
+cc.CartoMap(layout="poster", format="A4", panel_position="left", ...)   # side panel left
+cc.CartoMap(layout="iso-norm", format="A4", ...)                   # ISO technical
+cc.CartoMap(layout="iso-norm", format="A4", orientation="vertical", ...)
 
 # Backwards compatible: portrait request on a landscape family dispatches
 # to the corresponding portrait family instead of squashing the layout.
-cc.CartoMap(layout="poster", formato="A4", orientacion="vertical", ...)
+cc.CartoMap(layout="poster", format="A4", orientation="vertical", ...)
 ```
 
 Spanish aliases are also accepted: `normalizada`, `cartel`/`editorial`,
@@ -221,27 +221,27 @@ thirds, keeping the layout responsive.
 
 ## Switchable blocks
 
-Use the frozen `Bloques` dataclass or a dictionary with Spanish or English
+Use the frozen `Blocks` dataclass or a dictionary with Spanish or English
 aliases. A block without content (notes without text, sources without layers
-or `fuente_datos`, logo without organisation) is omitted automatically.
+or `data_source`, logo without organisation) is omitted automatically.
 
 ```python
-plano = cc.CartoMap(
-    salida="plano_minimo.pdf",
-    titulo="Plano mínimo",
+map_obj = cc.CartoMap(
+    output="plano_minimo.pdf",
+    title="Plano mínimo",
     layout="vertical_normalized",
-    bloques=cc.Bloques(
-        titulo=True, subtitulo=False, empresa=False, leyenda=True,
-        situacion=False, escala=True, norte=False, datos=False,
-        fuentes=False, notas=False, logo=False,
+    blocks=cc.Blocks(
+        title=True, subtitle=False, company=False, legend=True,
+        locator=False, scale=True, north=False, metadata=False,
+        sources=False, notes=False, logo=False,
     ),
     ...
 )
 
 # English aliases and partial dictionaries are accepted too:
-plano = cc.CartoMap(
+map_obj = cc.CartoMap(
     ...,
-    bloques={"legend": True, "locator": False, "metadata": False},
+    blocks={"legend": True, "locator": False, "metadata": False},
 )
 ```
 
@@ -254,15 +254,15 @@ while the legend panel never grows into a large empty box.
 ## Geometry, raster and CRS options
 
 ```python
-plano = cc.CartoMap(
-    salida="plano.pdf",
+map_obj = cc.CartoMap(
+    output="plano.pdf",
     crs="auto",                    # or "EPSG:25830", "EPSG:4326", ...
-    escala_situacion=250_000,      # locator map scale (default 8_000_000)
-    marcador_centro=True,          # False hides the locator centre marker
-    capas_principales=None,        # None = defaults (PNOA Máxima Actualidad, IGN WMS)
-    capas_situacion=None,          # None = defaults (Esri Community Map / ArcGIS)
+    locator_scale=250_000,      # locator map scale (default 8_000_000)
+    center_marker=True,          # False hides the locator centre marker
+    main_layers=None,        # None = defaults (PNOA Máxima Actualidad, IGN WMS)
+    locator_layers=None,          # None = defaults (Esri Community Map / ArcGIS)
     cache_dir=".cache",            # tile/WMS cache directory
-    margen_encuadernacion=0.0,     # optional ISO 5457 binding margin in mm
+    binding_margin=0.0,     # optional ISO 5457 binding margin in mm
 )
 ```
 
@@ -277,7 +277,7 @@ organized into `basic/`, `gallery/`, `testing/` and `data/`.
 
 1. **Hermetic template gallery** — renders all current families
    (`normalized`, `poster`, `default`, `vertical_normalized`,
-   `vertical_poster`, `vertical_commercial`) in A4/A3 and the `minimo`,
+   `vertical_poster`, `vertical_commercial`) in A4/A3 and the `minimum`,
    `estandar` and `extremo` scenarios, in both PDF and PNG:
 
    ```bash
@@ -339,8 +339,8 @@ municipal geometries.
   guide, ready for MkDocs or Docusaurus: installation, quick start, templates,
   blocks, styles, data layers, legends, base maps, CRS/extent, exports,
   localisation, examples, standards, API reference and development guide.
-- [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: inicio
-  rápido sin red, plantillas, bloques, leyenda dinámica, estilos, exportación,
+- [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: start
+  rápido sin red, plantillas, blocks, legend dinámica, estilos, exportación,
   errores frecuentes y verificación de galerías.
 - [`docs/design_standards.md`](docs/design_standards.md) — reglas
   cartográficas y editoriales aplicadas (ISO 216, ISO 5457, ISO 7200,

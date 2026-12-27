@@ -13,17 +13,17 @@ cualquier zona, fila o titulo igual que se editaba el JSON por defecto.
 from __future__ import annotations
 
 # Paginas (ancho, alto) en mm por formato y orientacion.
-FORMATOS: dict[str, dict[str, tuple[float, float]]] = {
+PAGE_FORMATS: dict[str, dict[str, tuple[float, float]]] = {
     "A4": {"apaisado": (297.0, 210.0), "vertical": (210.0, 297.0)},
     "A3": {"apaisado": (420.0, 297.0), "vertical": (297.0, 420.0)},
 }
-FORMATO_POR_DEFECTO = "A4"
+DEFAULT_FORMAT = "A4"
 
 # ---------------------------------------------------------------------------
 # Estilo: "default" (identico al layout actual a4_landscape)
 # ---------------------------------------------------------------------------
 
-ESTILO_DEFAULT: dict = {
+STYLE_DEFAULT: dict = {
     "orientacion": "apaisado",
     "margen": 7.0,
     "zonas": {
@@ -94,7 +94,7 @@ ESTILO_DEFAULT: dict = {
 # data | legend | locator. The locator is a near-square 57 x 45 mm panel.
 # ---------------------------------------------------------------------------
 
-ESTILO_NORMALIZED: dict = {
+STYLE_NORMALIZED: dict = {
     "orientacion": "apaisado",
     "margen": 7.0,
     "zonas": {
@@ -168,7 +168,7 @@ ESTILO_NORMALIZED: dict = {
 # Estilo: "poster" (apaisado, mapa a toda pagina y panel en esquina)
 # ---------------------------------------------------------------------------
 
-ESTILO_POSTER: dict = {
+STYLE_POSTER: dict = {
     "orientacion": "apaisado",
     "margen": 7.0,
     "zonas": {
@@ -232,44 +232,41 @@ ESTILO_POSTER: dict = {
     },
 }
 
-ESTILOS: dict[str, dict] = {
-    "default": ESTILO_DEFAULT,
-    "normalized": ESTILO_NORMALIZED,
-    "poster": ESTILO_POSTER,
+LAYOUT_STYLES: dict[str, dict] = {
+    "default": STYLE_DEFAULT,
+    "normalized": STYLE_NORMALIZED,
+    "poster": STYLE_POSTER,
 }
 
 
-def _escalar(obj, factor: float):
-    """Escala recursivamente los numeros de un dict/listas por ``factor``.
-
-    Las cadenas (``"auto"``, ``"restante"``, ids, titulos, ...) se conservan.
-    """
+def _scale(obj, factor: float):
+    """Recursively scale numeric values in a dict/list by ``factor``."""
     if isinstance(obj, (int, float)) and not isinstance(obj, bool):
         return obj * factor
     if isinstance(obj, list):
-        return [_escalar(x, factor) for x in obj]
+        return [_scale(x, factor) for x in obj]
     if isinstance(obj, dict):
-        return {k: _escalar(v, factor) for k, v in obj.items()}
+        return {k: _scale(v, factor) for k, v in obj.items()}
     return obj
 
 
-def formato_pagina(formato: str, orientacion: str) -> tuple[float, float]:
+def page_size(format: str, orientation: str) -> tuple[float, float]:
     """Pagina (ancho, alto) en mm para un formato y orientacion dados."""
-    f = formato.upper()
-    if f not in FORMATOS:
+    f = format.upper()
+    if f not in PAGE_FORMATS:
         raise ValueError(
-            f"Formato no soportado: {formato!r}. Usa 'A4' o 'A3'."
+            f"Formato no soportado: {format!r}. Usa 'A4' o 'A3'."
         )
-    if orientacion not in FORMATOS[f]:
+    if orientation not in PAGE_FORMATS[f]:
         raise ValueError(
-            f"Orientacion no soportada: {orientacion!r}. Usa "
+            f"Orientacion no soportada: {orientation!r}. Usa "
             "'apaisado' o 'vertical'."
         )
-    return FORMATOS[f][orientacion]
+    return PAGE_FORMATS[f][orientation]
 
 
-def factor_formato(formato: str, orientacion: str) -> float:
+def format_factor(format: str, orientation: str) -> float:
     """Factor de escala de A4 al ``formato`` pedido (A3 = raiz de 2)."""
-    pag = formato_pagina(formato, orientacion)
-    ref = FORMATOS["A4"][orientacion]
+    pag = page_size(format, orientation)
+    ref = PAGE_FORMATS["A4"][orientation]
     return pag[0] / ref[0]
