@@ -21,8 +21,13 @@ column dividers and configurable title shading, opacity and text colours.
     plus a sources strip.
   - `poster` — editorial sheet with a **3/4 map + 1/4 vertical side panel**,
     configurable on the right (default) or left (`panel_pos="left"`).
-  - `default` — classic layout with the title band above the map and a side
+  - `default` - classic layout with the title band above the map and a side
     cartouche, kept for backwards compatibility.
+  - `iso-norm` (`iso_normalized`) - ISO 5457/7200 technical sheet with fixed
+    20/10 mm borders, a clean 0.7 mm frame (no reference grid or centring
+    marks), monochrome chrome and a bottom-right ISO 7200 title block with
+    measured text fitting and readable label/value typography. Available in
+    landscape; vertical dispatches to `vertical_iso_normalized`.
 - **Purpose-built vertical (portrait) families**, always with the **cartouche
   at the bottom** (never squashed landscape layouts):
   - `vertical_normalized` — technical portrait sheet: map on top, bottom
@@ -30,11 +35,13 @@ column dividers and configurable title shading, opacity and text colours.
     locator).
   - `vertical_poster` — editorial portrait poster: large full-width title card
     on top, wide map, two-column bottom cartouche card.
-  - `vertical_commercial` — commercial/infographic portrait: dark title card,
+  - `vertical_commercial` - commercial/infographic portrait: dark title card,
     wide map and bottom cartouche with notes strip and logo contact row.
+  - `vertical_iso_normalized` - portrait variant of `iso-norm`.
 - **Backwards-compatible orientation dispatch**: `normalized` + vertical maps
   to `vertical_normalized`; `poster`/`default` + vertical maps to
-  `vertical_poster`. Explicit vertical templates reject a horizontal
+  `vertical_poster`; `iso-norm` + vertical maps to
+  `vertical_iso_normalized`. Explicit vertical templates reject a horizontal
   orientation with a clear `LayoutError`.
 - **Poster title style everywhere, fully configurable**: every template uses
   the editorial poster title card by default: a translucent tinted fill (the
@@ -42,7 +49,8 @@ column dividers and configurable title shading, opacity and text colours.
   subtitle/metadata and a slim terracotta accent bar. With
   `cc.EstiloTitulo(...)` (or `cc.Estilo(estilo_titulo=...)`) you can set the
   background colour and its opacity, and the title/subtitle/metadata/accent
-  colours.
+  colours. On `iso-norm`, chrome is forced to monochrome black/grey while
+  data layers keep their colours.
 - **Switchable blocks** with automatic space redistribution: title, subtitle,
   organisation, legend, locator map, scale bar, north arrow, metadata table,
   notes, logo and sources.
@@ -164,7 +172,8 @@ estilo = cc.Estilo(
 
 `EstiloTitulo` is frozen: create a new one instead of mutating it. Invalid
 opacity values raise `ValueError`, and `CartoMap(estilo_titulo=...)` must be an
-`EstiloTitulo` instance.
+`EstiloTitulo` instance. `iso-norm` sheets override the title/accent chrome to
+monochrome black/grey regardless of the configured corporate colour.
 
 ## Templates and paper sizes
 
@@ -176,10 +185,15 @@ opacity values raise `ValueError`, and `CartoMap(estilo_titulo=...)` must be an
 | `vertical_normalized` | portrait | yes | yes | Technical portrait sheet; bottom title card + cartouche |
 | `vertical_poster` | portrait | yes | yes | Editorial poster; top full-width title card + bottom cartouche |
 | `vertical_commercial` | portrait | yes | yes | Commercial infographic; title card + bottom cartouche |
+| `iso_normalized` | landscape | yes | yes | ISO 5457/7200 technical sheet (`iso-norm`): clean margins, monochrome chrome, ISO 7200 title block |
+| `vertical_iso_normalized` | portrait | yes | yes | Portrait ISO 5457/7200 technical sheet |
 
 All families work in A4 and A3. A3 scales geometry by √2 and typography by
 1.2. The default orientation is `horizontal` for landscape families and
-`vertical` for portrait families.
+`vertical` for portrait families. `iso_norm=True` upgrades `normalized` to
+`iso_normalized`; ISO poster variants are intentionally not provided.
+In `iso-norm`, chrome (north arrow, scale bar, panel headers and highlights)
+is forced to black/grey, while data layers keep their colours.
 
 ```python
 cc.CartoMap(layout="normalized", formato="A3", ...)                 # landscape
@@ -187,6 +201,8 @@ cc.CartoMap(layout="vertical_normalized", formato="A4", ...)        # portrait
 cc.CartoMap(layout="vertical_poster", formato="A3", ...)            # portrait
 cc.CartoMap(layout="vertical_commercial", formato="A4", ...)        # portrait
 cc.CartoMap(layout="poster", formato="A4", panel_pos="left", ...)   # side panel left
+cc.CartoMap(layout="iso-norm", formato="A4", ...)                   # ISO technical
+cc.CartoMap(layout="iso-norm", formato="A4", orientacion="vertical", ...)
 
 # Backwards compatible: portrait request on a landscape family dispatches
 # to the corresponding portrait family instead of squashing the layout.
@@ -194,9 +210,9 @@ cc.CartoMap(layout="poster", formato="A4", orientacion="vertical", ...)
 ```
 
 Spanish aliases are also accepted: `normalizada`, `cartel`/`editorial`,
-`clasica`, `vertical_normalizada`, `vertical_comercial`, etc.
-`vertical_commercial` also accepts `comercial`, `commercial`,
-`vertical_comercial` and `comercial_vertical`.
+`clasica`, `vertical_normalizada`, `vertical_comercial`, `iso-norm`,
+`vertical_iso_normalized`, etc. `vertical_commercial` also accepts
+`comercial`, `commercial`, `vertical_comercial` and `comercial_vertical`.
 
 In `normalized` landscape sheets the map zone keeps at least two thirds of the
 sheet height with the standard information blocks (the cartouche band is
