@@ -11,7 +11,7 @@ Outputs only PNG files to ``examples/output_dist/``:
 * Preferential accumulation zones map (poster horizontal/vertical, corporate
   colour #BF935E, typewriter typography).
 
-All maps use the CartoCanvas logo from ``docs/assets/`` and English text.
+All maps use the CartoCanvas logo from ``assets/`` and English text.
 Run from the repository root::
 
     uv run python examples/gallery/generate_dist_gallery.py
@@ -33,9 +33,15 @@ ROOT = base.ROOT
 OUT = EXAMPLES / "output_dist"
 DPI = 300
 
-LOGO_PNG = ROOT / "docs" / "assets" / "logo.png"
-LOGO_JPEG = ROOT / "docs" / "assets" / "logo.jpeg"
-LOGO = LOGO_PNG if LOGO_PNG.exists() else LOGO_JPEG
+LOGO_PNG = ROOT / "assets" / "logo.png"
+LOGO_JPEG = ROOT / "assets" / "logo.jpeg"
+LOGO_FALLBACK_PNG = ROOT / "docs" / "assets" / "logo.png"
+LOGO_FALLBACK_JPEG = ROOT / "docs" / "assets" / "logo.jpeg"
+LOGO = next(
+    path
+    for path in (LOGO_PNG, LOGO_JPEG, LOGO_FALLBACK_PNG, LOGO_FALLBACK_JPEG)
+    if path.exists()
+)
 
 
 def _typewriter_font() -> str:
