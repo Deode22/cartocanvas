@@ -1,8 +1,8 @@
 """Test: filas personalizadas de 'Datos del plano' (nombres y valores)."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def main() -> None:

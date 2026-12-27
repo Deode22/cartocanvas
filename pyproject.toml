@@ -4,13 +4,17 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cartocanvas"
-version = "0.1.0"
-description = "Generador de planos cartograficos profesionales (A4/A3) en Python, sin ArcPy ni QGIS."
+dynamic = ["version"]
+description = "Generate professional cartographic map sheets (A4/A3 PDF + PNG) in pure Python, without ArcPy or QGIS."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "CartoCanvas" }]
-keywords = ["gis", "cartografia", "mapas", "planos", "matplotlib", "rasterio"]
+keywords = [
+    "gis", "cartography", "maps", "map-layout", "cartografia", "mapas",
+    "planos", "matplotlib", "rasterio",
+]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
@@ -19,6 +23,8 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
     "Topic :: Scientific/Engineering :: GIS",
 ]
 dependencies = [
@@ -29,17 +35,59 @@ dependencies = [
     "requests>=2.28",
     "pyproj>=3.5",
     "xyzservices>=2023.5",
-    "pillow>=9.0",
+    "pillow>=9.1",
     "shapely>=2.0",
     "geopandas>=0.14",
     "mapbox-vector-tile>=1.2",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.0"]
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.1",
+    "ruff>=0.6",
+    "mypy>=1.10",
+    "build>=1.2",
+    "twine>=5.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.dynamic]
+version = { attr = "cartocanvas._version.__version__" }
+
 [tool.setuptools.package-data]
-cartocanvas = ["assets/layouts/*.json"]
+cartocanvas = ["assets/layouts/*.json", "py.typed"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["cartocanvas"]
+branch = true
+
+[tool.coverage.report]
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "pragma: no cover",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+src = ["src", "tests", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "PIE", "RUF", "C4", "DTZ"]
+ignore = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["cartocanvas"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+warn_unused_ignores = false
+disallow_untyped_defs = false

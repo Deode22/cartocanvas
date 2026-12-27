@@ -8,6 +8,7 @@ automatica de "Datos del plano".
 from __future__ import annotations
 
 import re
+from contextlib import suppress
 
 from pyproj import CRS, Transformer
 
@@ -38,15 +39,24 @@ def resolve_crs(crs, bounds_original_crs, crs_original) -> CRS:
     """Devuelve el CRS objetivo, resolviendo ``"auto"`` a UTM."""
     if crs in (None, "", "auto"):
         return auto_utm_crs(bounds_original_crs, crs_original)
-    return CRS.from_user_input(crs)
+    try:
+        return CRS.from_user_input(crs)
+    except Exception as exc:  # pyproj lanza CRSError/ValueError para EPSG invalidos.
+        raise CRSError(f"CRS no valido: {crs!r}") from exc
 
 
 def proyeccion_nombre(crs: CRS) -> str:
     """Nombre legible de la proyeccion, p.ej. 'ETRS89 / UTM 30N (EPSG:25830)'."""
     nombre = crs.name
+    epsg = crs.to_epsg()
+    # A CRS built from a proj dict (the auto-UTM path) can report "unknown"
+    # even though it has a valid EPSG code. Resolve the official name from
+    # that code before falling back to the raw string.
+    if epsg and nombre.strip().lower() in {"", "unknown", "unnamed"}:
+        with suppress(Exception):
+            nombre = CRS.from_epsg(epsg).name
     # "ETRS89 / UTM zone 30N" -> "ETRS89 / UTM 30N"
     nombre = re.sub(r"\s+zone\s+", " ", nombre)
-    epsg = crs.to_epsg()
     sufijo = f" (EPSG:{epsg})" if epsg else ""
     return f"{nombre}{sufijo}"
 

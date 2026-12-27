@@ -1,8 +1,8 @@
 """Test: geometria con relleno azul al 30 % de opacidad y borde rojo."""
 
-import cartocanvas as cc
-
 from _comun import POLIGONO, plano_base
+
+import cartocanvas as cc
 
 
 def main() -> None:

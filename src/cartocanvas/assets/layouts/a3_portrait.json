@@ -2,54 +2,66 @@
   "formato": "A3",
   "orientacion": "vertical",
   "pagina_mm": [297.0, 420.0],
-  "margen": 7.0,
+  "margen": 9.9,
   "zonas": {
-    "banda_titulo": {"x": 10, "y": 398, "w": 277, "h": 12},
-    "mapa_principal": {"x": 10, "y": 148, "w": 277, "h": 248},
+    "banda_titulo": {"x": 14.14, "y": 388.9, "w": 268.7, "h": 17.0},
+    "mapa_principal": {"x": 14.14, "y": 141.4, "w": 268.7, "h": 241.8},
     "cajetin": {
-      "x": 10,
-      "w": 277,
-      "top": 140,
-      "bottom": 10,
-      "gap": 3,
+      "x": 14.14,
+      "w": 268.7,
+      "top": 108.9,
+      "bottom": 28.3,
+      "gap": 4.24,
       "filas": [
         {
           "id": "norte_escala",
-          "h": 12,
-          "borde": false,
-          "ancla": "top"
+          "y0": 113.1,
+          "y1": 127.3,
+          "borde": true,
+          "fondo": true,
+          "x": 14.14,
+          "w": 268.7
         },
         {
           "id": "datos",
-          "h": "auto",
+          "h": "restante",
           "borde": true,
+          "fondo": true,
           "titulo": "DATOS DEL PLANO",
-          "extra": {
-            "largo_fila": 4.8,
-            "cabecera": 10
-          }
+          "x": 14.14,
+          "w": 84.85,
+          "columna": "datos",
+          "extra": {"largo_fila": 5.94, "inicio": 9.9}
         },
         {
           "id": "leyenda",
-          "h": "auto",
+          "h": "restante",
           "borde": true,
+          "fondo": true,
           "titulo": "LEYENDA",
-          "extra": {
-            "largo_fila": 5.4,
-            "cabecera": 10
-          }
+          "x": 103.23,
+          "w": 84.85,
+          "columna": "leyenda",
+          "extra": {"largo_fila": 6.5, "inicio": 9.9}
         },
         {
           "id": "situacion",
           "h": "restante",
           "borde": true,
-          "titulo": "SITUACIÓN 1:{escala}"
+          "fondo": true,
+          "titulo": "SITUACIÓN 1:{escala}",
+          "x": 192.32,
+          "w": 90.5,
+          "columna": "situacion"
         },
         {
           "id": "fuentes",
-          "h": 6,
+          "y0": 14.14,
+          "y1": 22.63,
           "borde": true,
-          "ancla": "bottom"
+          "fondo": true,
+          "x": 14.14,
+          "w": 268.7
         }
       ]
     }

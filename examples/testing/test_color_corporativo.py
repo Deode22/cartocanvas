@@ -1,8 +1,8 @@
 """Test: color corporativo personalizado (Estilo)."""
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def main() -> None:

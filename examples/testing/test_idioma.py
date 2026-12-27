@@ -4,9 +4,9 @@ Genera el mismo plano en ingles y en espanol y comprueba que los textos
 fijos del cajetin cambian entre idiomas.
 """
 
-import cartocanvas as cc
-
 from _comun import RUSLE, plano_base
+
+import cartocanvas as cc
 
 
 def main() -> None:
@@ -19,12 +19,12 @@ def main() -> None:
             ),
         ],
     )
-    base = dict(
-        leyenda=leyenda,
-        datos=[cc.Dato("Superficie", "")],
-        titulo="Soil erosion study",
-        subtitulo="EN vs ES",
-    )
+    base = {
+        "leyenda": leyenda,
+        "datos": [cc.Dato("Superficie", "")],
+        "titulo": "Soil erosion study",
+        "subtitulo": "EN vs ES",
+    }
     en = plano_base("test_idioma_en", **base, lang="EN")
     es = plano_base("test_idioma_es", **base, lang="ES")
     print("Generado:", en.generar())
