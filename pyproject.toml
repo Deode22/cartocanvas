@@ -54,6 +54,12 @@ docs = [
     "mkdocs-material==9.8.3; python_version >= '3.11'",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Deode22/cartocanvas"
+Repository = "https://github.com/Deode22/cartocanvas"
+Issues = "https://github.com/Deode22/cartocanvas/issues"
+Changelog = "https://github.com/Deode22/cartocanvas/blob/master/CHANGELOG.md"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
