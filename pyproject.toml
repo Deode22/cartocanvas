@@ -50,6 +50,9 @@ dev = [
     "build>=1.2",
     "twine>=5.0",
 ]
+docs = [
+    "mkdocs-material==9.8.3; python_version >= '3.11'",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]

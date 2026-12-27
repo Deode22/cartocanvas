@@ -30,6 +30,10 @@ output/
 output_esparraguera/
 *.pkl
 
+# Documentation site build
+site/
+docs/site/
+
 # OS / editor
 .DS_Store
 Thumbs.db

@@ -336,9 +336,9 @@ municipal geometries.
 ## Documentation
 
 - [`docs/wiki/index.md`](docs/wiki/index.md) — complete English wiki and user
-  guide, ready for MkDocs or Docusaurus: installation, quick start, templates,
-  blocks, styles, data layers, legends, base maps, CRS/extent, exports,
-  localisation, examples, standards, API reference and development guide.
+  guide: installation, quick start, templates, blocks, styles, data layers,
+  legends, base maps, CRS/extent, exports, localisation, examples, standards,
+  API reference and development guide.
 - [`docs/guia_uso.md`](docs/guia_uso.md) — guía de uso en español: start
   rápido sin red, plantillas, blocks, legend dinámica, estilos, exportación,
   errores frecuentes y verificación de galerías.
@@ -347,6 +347,20 @@ municipal geometries.
   ISO 19115, IGN/OGC) y arquitectura de plantillas.
 - [`examples/README.md`](examples/README.md) — index of runnable examples,
   galleries, sample data and the visual test suite.
+
+### Documentation site
+
+The MkDocs Material site is configured in [`mkdocs.yml`](mkdocs.yml) with a
+custom light theme, bundled fonts and showcase assets under `docs/`.
+
+```bash
+# Docker (static site served by nginx on http://localhost:9123)
+docker compose -f docs/docker-compose.yml up --build
+
+# Local development with live reload (Python 3.11+)
+uv sync --extra docs
+uv run mkdocs serve
+```
 
 ## Development
 
