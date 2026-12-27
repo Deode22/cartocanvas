@@ -10,25 +10,25 @@ import cartocanvas as cc
 
 
 def main() -> None:
-    leyenda = cc.Leyenda(
-        titulo="EROSION",
-        entradas=[
-            cc.RasterRampa(
+    legend = cc.Legend(
+        title="EROSION",
+        entries=[
+            cc.RasterRamp(
                 RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                etiqueta="RUSLE (t/ha·año)",
+                label="RUSLE (t/ha·año)",
             ),
         ],
     )
     base = {
-        "leyenda": leyenda,
-        "datos": [cc.Dato("Superficie", "")],
-        "titulo": "Soil erosion study",
-        "subtitulo": "EN vs ES",
+        "legend": legend,
+        "metadata": [cc.DataRow("Superficie", "")],
+        "title": "Soil erosion study",
+        "subtitle": "EN vs ES",
     }
     en = plano_base("test_idioma_en", **base, lang="EN")
     es = plano_base("test_idioma_es", **base, lang="ES")
-    print("Generado:", en.generar())
-    print("Generado:", es.generar())
+    print("Generado:", en.generate())
+    print("Generado:", es.generate())
 
 
 if __name__ == "__main__":

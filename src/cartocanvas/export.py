@@ -18,13 +18,13 @@ matplotlib.rcParams.setdefault("ps.fonttype", 42)
 matplotlib.rcParams["text.hinting"] = "none"
 
 
-def exportar(
+def export_map(
     fig,
-    salida_pdf: str,
+    output_pdf: str,
     *,
     dpi: int = DPI,
-    dpi_preview: int | None = None,
-    salida_png: str | None = None,
+    preview_dpi: int | None = None,
+    output_png: str | None = None,
     facecolor: str = "#FFFFFF",
     metadata: dict | None = None,
 ) -> tuple[str, str]:
@@ -39,12 +39,12 @@ def exportar(
     Returns:
         (ruta_pdf, ruta_png).
     """
-    os.makedirs(os.path.dirname(os.path.abspath(salida_pdf)), exist_ok=True)
-    png_path = salida_png or (
-        os.path.splitext(salida_pdf)[0] + "_preview.png"
+    os.makedirs(os.path.dirname(os.path.abspath(output_pdf)), exist_ok=True)
+    png_path = output_png or (
+        os.path.splitext(output_pdf)[0] + "_preview.png"
     )
     os.makedirs(os.path.dirname(os.path.abspath(png_path)), exist_ok=True)
-    png_dpi = int(dpi_preview if dpi_preview is not None else dpi)
+    png_dpi = int(preview_dpi if preview_dpi is not None else dpi)
     pdf_meta = {
         "Creator": "CartoCanvas",
         "Producer": "CartoCanvas / matplotlib",
@@ -54,10 +54,10 @@ def exportar(
             if value is not None:
                 pdf_meta[str(key)] = str(value)
     fig.savefig(
-        salida_pdf, format="pdf", dpi=dpi, facecolor=facecolor,
+        output_pdf, format="pdf", dpi=dpi, facecolor=facecolor,
         metadata=pdf_meta,
     )
     fig.savefig(
         png_path, format="png", dpi=png_dpi, facecolor=facecolor,
     )
-    return salida_pdf, png_path
+    return output_pdf, png_path

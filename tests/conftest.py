@@ -43,25 +43,25 @@ def array_rgba():
 
 
 @pytest.fixture
-def hacer_tiff(tmp_path):
+def make_tiff(tmp_path):
     """Factory: crea un GeoTIFF de una banda con la resolucion pedida."""
 
-    def _hacer(datos, bounds, crs="EPSG:25830", nodata=None):
+    def _write_tiff(metadata, bounds, crs="EPSG:25830", nodata=None):
         import rasterio
         from rasterio.transform import from_bounds
 
-        h, w = datos.shape
-        ruta = tmp_path / "test_raster.tif"
+        h, w = metadata.shape
+        path = tmp_path / "test_raster.tif"
         transform = from_bounds(bounds[0], bounds[1], bounds[2], bounds[3],
                                 w, h)
         with rasterio.open(
-            ruta, "w", driver="GTiff", width=w, height=h, count=1,
-            dtype=datos.dtype, crs=crs, transform=transform, nodata=nodata,
+            path, "w", driver="GTiff", width=w, height=h, count=1,
+            dtype=metadata.dtype, crs=crs, transform=transform, nodata=nodata,
         ) as dst:
-            dst.write(datos, 1)
-        return ruta
+            dst.write(metadata, 1)
+        return path
 
-    return _hacer
+    return _write_tiff
 
 
 @pytest.fixture

@@ -40,40 +40,40 @@ CONCEPTOS = (
 )
 
 
-def _estilo_monocromo() -> cc.Estilo:
+def _monochrome_style() -> cc.Style:
     """Flat black-and-white institutional identity (no shadows)."""
-    return cc.Estilo(
-        color_corporativo="#000000",
-        color_texto="#1A1A1A",
-        color_muted="#555555",
-        color_linea="#C8C8C8",
-        color_grilla="#A0A0A0",
-        color_fondo="#F5F5F5",
-        color_marcador="#000000",
-        color_papel="#FFFFFF",
-        color_panel="#FFFFFF",
-        color_panel_suave="#F2F2F2",
-        color_acento="#000000",
-        sombra_placa=False,
-        estilo_titulo=cc.EstiloTitulo(
-            color_fondo="#000000",
-            opacidad_fondo=0.0,
-            color_texto="#111111",
-            color_subtitulo="#555555",
-            color_meta="#555555",
-            color_acento="#000000",
+    return cc.Style(
+        corporate_color="#000000",
+        text_color="#1A1A1A",
+        muted_color="#555555",
+        line_color="#C8C8C8",
+        grid_color="#A0A0A0",
+        background_color="#F5F5F5",
+        marker_color="#000000",
+        paper_color="#FFFFFF",
+        panel_color="#FFFFFF",
+        soft_panel_color="#F2F2F2",
+        accent_color="#000000",
+        plate_shadow=False,
+        title_style=cc.TitleStyle(
+            background_color="#000000",
+            background_opacity=0.0,
+            text_color="#111111",
+            subtitle_color="#555555",
+            meta_color="#555555",
+            accent_color="#000000",
         ),
     )
 
 
-def _estudios_monocromo(
+def _monochrome_studies(
     mup: gpd.GeoDataFrame,
     meta: dict,
-) -> list[base.Estudio]:
+) -> list[base.Study]:
     base_por_clave = {
-        e.clave: e for e in base._estudios(mup, meta)
+        e.key: e for e in base._build_studies(mup, meta)
     }
-    return [base_por_clave[clave] for clave in CONCEPTOS]
+    return [base_por_clave[key] for key in CONCEPTOS]
 
 
 def main() -> None:
@@ -81,48 +81,48 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     mup = gpd.read_file(base.MUP_FILE).to_crs(base.CRS_TARGET)
     transform, width, height, bounds = base._target_grid(mup)
-    meta = base._preparar_sentinel(transform, width, height, bounds)
-    base._preparar_terreno(transform, width, height)
-    estudios = _estudios_monocromo(mup, meta)
+    meta = base._prepare_sentinel(transform, width, height, bounds)
+    base._prepare_terrain(transform, width, height)
+    studies = _monochrome_studies(mup, meta)
 
     for old in list(OUT.glob("*.png")) + list(OUT.glob("*.pdf")):
         old.unlink()
 
-    for estudio in estudios:
-        png = OUT / f"{estudio.clave}_monocromo.png"
+    for study in studies:
+        png = OUT / f"{study.key}_monocromo.png"
         with tempfile.TemporaryDirectory(
             prefix="cartocanvas_monocromo_"
         ) as tmp:
-            plano = cc.CartoMap(
-                salida=str(Path(tmp) / f"{estudio.clave}.pdf"),
-                salida_png=str(png),
-                titulo=estudio.titulo,
-                subtitulo=estudio.subtitulo,
-                empresa="Estudio",
-                autor="Estudio · Cartografía Aplicada",
-                estilo=_estilo_monocromo(),
-                leyenda=estudio.leyenda,
-                datos=list(estudio.datos),
-                notas=estudio.notas,
-                fuente_datos=estudio.fuente,
-                codigo_plano=estudio.codigo,
+            map_obj = cc.CartoMap(
+                output=str(Path(tmp) / f"{study.key}.pdf"),
+                output_png=str(png),
+                title=study.title,
+                subtitle=study.subtitle,
+                company="Estudio",
+                author="Estudio · Cartografía Aplicada",
+                style=_monochrome_style(),
+                legend=study.legend,
+                metadata=list(study.metadata),
+                notes=study.notes,
+                data_source=study.source,
+                drawing_code=study.code,
                 version="1.0",
                 logo=str(base.LOGO),
                 layout="normalized",
-                formato="A4",
-                orientacion="horizontal",
-                capas_principales=None,
-                capas_situacion=None,
+                format="A4",
+                orientation="horizontal",
+                main_layers=None,
+                locator_layers=None,
                 cache_dir=str(EXAMPLES / ".cache"),
                 crs=base.CRS_TARGET,
-                escala_situacion=8_000_000,
+                locator_scale=8_000_000,
                 lang="ES",
                 dpi=DPI,
             )
-            plano.generar()
+            map_obj.generate()
         print(f"[OK] {png.relative_to(ROOT)}")
 
-    print(f"\nMonochrome examples generated in: {OUT} ({len(estudios)} PNG)")
+    print(f"\nMonochrome examples generated in: {OUT} ({len(studies)} PNG)")
 
 
 if __name__ == "__main__":

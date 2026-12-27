@@ -27,7 +27,7 @@ from rasterio.transform import from_bounds
 from shapely.geometry import Polygon
 
 import cartocanvas as cc
-from cartocanvas.canvas import _escala_y_extent
+from cartocanvas.canvas import _scale_and_extent
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "output" / "review"
@@ -55,38 +55,38 @@ PALETTE = [
 ]
 
 
-def _zona_mapa(scenario: str, template: str, formato: str, orientacion: str):
+def _map_zone(scenario: str, template: str, format: str, orientation: str):
     """Return the main map zone size in mm for the same configuration."""
     from cartocanvas.layout import Layout
 
     if scenario == "minimo":
-        bloques = cc.Bloques(
-            titulo=True, subtitulo=False, empresa=False, leyenda=True,
-            situacion=False, escala=True, norte=False, datos=False,
-            fuentes=False, notas=False, logo=False,
+        blocks = cc.Blocks(
+            title=True, subtitle=False, company=False, legend=True,
+            locator=False, scale=True, north=False, metadata=False,
+            sources=False, notes=False, logo=False,
         )
-        contenido = {
-            "titulo": "Plano mínimo", "n_leyenda": 1, "n_datos": 2,
+        content = {
+            "title": "Plano mínimo", "n_leyenda": 1, "n_datos": 2,
             "logo": False,
         }
     elif scenario == "estandar":
-        bloques = None
-        contenido = {
-            "titulo": "Estudio de erosión de suelos",
-            "subtitulo": "Comarca de Granada · escenario actual",
-            "empresa": "CartoCanvas S.L.", "n_leyenda": 2, "n_datos": 9,
+        blocks = None
+        content = {
+            "title": "Estudio de erosión de suelos",
+            "subtitle": "Comarca de Granada · escenario actual",
+            "company": "CartoCanvas S.L.", "n_leyenda": 2, "n_datos": 9,
             "notas": "Datos de ejemplo para revisión visual del plano.",
             "logo": True,
             "fuentes": "Fuente de datos: Modelo RUSLE 2026 (datos simulados)",
         }
     else:
-        bloques = None
-        contenido = {
-            "titulo": "Estudio integral de erosión de suelos y análisis "
+        blocks = None
+        content = {
+            "title": "Estudio integral de erosión de suelos y análisis "
                        "multitemporal de coberturas en la comarca de Granada",
-            "subtitulo": "Escenario actual y proyecciones · documento "
+            "subtitle": "Escenario actual y proyecciones · documento "
                          "técnico de seguimiento con metodología RUSLE",
-            "empresa": "Organismo Público de Cartografía y Estudios "
+            "company": "Organismo Público de Cartografía y Estudios "
                        "Territoriales",
             "n_leyenda": 37, "n_datos": 20,
             "notas": "Nota metodológica extensa con supuestos, limitaciones "
@@ -95,11 +95,11 @@ def _zona_mapa(scenario: str, template: str, formato: str, orientacion: str):
             "fuentes": "Fuente de datos: Modelo RUSLE 2026, series oficiales "
                        "de coberturas y datos topográficos derivados de LiDAR",
         }
-    lay = Layout.cargar(
-        template, formato, orientacion=orientacion, bloques=bloques,
-        contenido=contenido,
+    lay = Layout.load(
+        template, format, orientation=orientation, blocks=blocks,
+        content=content,
     )
-    x0, y0, x1, y1 = lay.zona_mm("mapa_principal")
+    x0, y0, x1, y1 = lay.zone_mm("mapa_principal")
     return x1 - x0, y1 - y0
 
 
@@ -107,11 +107,11 @@ def _synthetic_data(tmp: Path, zona_w: float, zona_h: float, tag: str):
     """Create data whose extent matches the map zone aspect at 1:12,500."""
     base_w = 12_500 * (zona_w / 1000.0) / 1.1
     base_h = 12_500 * (zona_h / 1000.0) / 1.1
-    escala, _ = _escala_y_extent(
+    scale, _ = _scale_and_extent(
         (0.0, 0.0, base_w, base_h), zona_w, zona_h
     )
-    ancho_m = escala * (zona_w / 1000.0) / 1.1
-    alto_m = escala * (zona_h / 1000.0) / 1.1
+    ancho_m = scale * (zona_w / 1000.0) / 1.1
+    alto_m = scale * (zona_h / 1000.0) / 1.1
     cx, cy = 432000.0, 4094000.0
     bounds = (
         cx - ancho_m / 2, cy - alto_m / 2,
@@ -128,11 +128,11 @@ def _synthetic_data(tmp: Path, zona_w: float, zona_h: float, tag: str):
         + 14 * np.sin(5.4 * math.pi * (x + y))
         + 8 * np.cos(7.0 * math.pi * (x - y))
     )
-    datos = np.clip(campo, 0, 100).astype("float32")
-    ruta = tmp / f"erosion_{tag}.tif"
+    metadata = np.clip(campo, 0, 100).astype("float32")
+    path = tmp / f"erosion_{tag}.tif"
     transform = from_bounds(*bounds, nx, ny)
     with rasterio.open(
-        ruta,
+        path,
         "w",
         driver="GTiff",
         width=nx,
@@ -143,7 +143,7 @@ def _synthetic_data(tmp: Path, zona_w: float, zona_h: float, tag: str):
         transform=transform,
         nodata=-9999.0,
     ) as dst:
-        dst.write(datos, 1)
+        dst.write(metadata, 1)
 
     x0, y0, x1, y1 = bounds
     w, h = x1 - x0, y1 - y0
@@ -164,19 +164,19 @@ def _synthetic_data(tmp: Path, zona_w: float, zona_h: float, tag: str):
         ],
         crs="EPSG:25830",
     )
-    return ruta, gdf
+    return path, gdf
 
 
-def _legend(scenario: str, ruta: Path, gdf: gpd.GeoDataFrame) -> cc.Leyenda:
+def _legend(scenario: str, path: Path, gdf: gpd.GeoDataFrame) -> cc.Legend:
     if scenario == "minimo":
-        return cc.Leyenda(
-            titulo="USO DEL SUELO",
-            entradas=[
-                cc.RasterPaleta(
-                    str(ruta),
-                    clases=[
-                        cc.Clase(
-                            0, 100, etiqueta="Zona de estudio",
+        return cc.Legend(
+            title="USO DEL SUELO",
+            entries=[
+                cc.RasterPalette(
+                    str(path),
+                    classes=[
+                        cc.LegendClass(
+                            0, 100, label="Zona de estudio",
                             color="#9fbfae",
                         )
                     ],
@@ -184,130 +184,130 @@ def _legend(scenario: str, ruta: Path, gdf: gpd.GeoDataFrame) -> cc.Leyenda:
             ],
         )
     if scenario == "estandar":
-        return cc.Leyenda(
-            titulo="EROSIÓN",
-            entradas=[
-                cc.RasterRampa(
-                    str(ruta),
+        return cc.Legend(
+            title="EROSIÓN",
+            entries=[
+                cc.RasterRamp(
+                    str(path),
                     colormap="RdYlGn_r",
                     vmin=0,
                     vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
-                cc.Geometria(
+                cc.Geometry(
                     gdf,
-                    relleno="#1d4ed8",
-                    borde="#1e3a8a",
-                    opacidad=0.18,
-                    etiqueta="Zona de estudio",
+                    fill="#1d4ed8",
+                    stroke="#1e3a8a",
+                    opacity=0.18,
+                    label="Zona de estudio",
                 ),
             ],
         )
-    clases = [
-        cc.Clase(
+    classes = [
+        cc.LegendClass(
             i * 100 / 36,
             (i + 1) * 100 / 36,
-            etiqueta=f"Cobertura {i + 1:02d} · clase temática de seguimiento",
+            label=f"Cobertura {i + 1:02d} · clase temática de seguimiento",
             color=PALETTE[i],
         )
         for i in range(36)
     ]
-    return cc.Leyenda(
-        titulo="COBERTURAS DEL SUELO",
-        entradas=[
-            cc.RasterPaleta(str(ruta), clases=clases),
-            cc.Geometria(
+    return cc.Legend(
+        title="COBERTURAS DEL SUELO",
+        entries=[
+            cc.RasterPalette(str(path), classes=classes),
+            cc.Geometry(
                 gdf,
-                relleno="#1d4ed8",
-                borde="#dc2626",
-                opacidad=0.22,
-                etiqueta="Zona de estudio delimitada",
+                fill="#1d4ed8",
+                stroke="#dc2626",
+                opacity=0.22,
+                label="Zona de estudio delimitada",
             ),
         ],
     )
 
 
-def _plano(
+def _build_map(
     scenario: str,
     template: str,
-    formato: str,
-    orientacion: str,
-    salida: Path,
-    ruta: Path,
+    format: str,
+    orientation: str,
+    output: Path,
+    path: Path,
     gdf: gpd.GeoDataFrame,
 ) -> cc.CartoMap:
     comun = {
-        "salida": str(salida),
-        "leyenda": _legend(scenario, ruta, gdf),
-        "capas_principales": [],
-        "capas_situacion": [],
+        "output": str(output),
+        "legend": _legend(scenario, path, gdf),
+        "main_layers": [],
+        "locator_layers": [],
         "layout": template,
-        "formato": formato,
-        "orientacion": orientacion,
+        "format": format,
+        "orientation": orientation,
         "dpi": DPI,
-        "salida_png": str(salida.with_suffix(".png")),
-        "escala_situacion": 250_000,
+        "output_png": str(output.with_suffix(".png")),
+        "locator_scale": 250_000,
     }
     if scenario == "minimo":
         return cc.CartoMap(
             **comun,
-            titulo="Plano mínimo",
-            bloques=cc.Bloques(
-                titulo=True,
-                subtitulo=False,
-                empresa=False,
-                leyenda=True,
-                situacion=False,
-                escala=True,
-                norte=False,
-                datos=False,
-                fuentes=False,
-                notas=False,
+            title="Plano mínimo",
+            blocks=cc.Blocks(
+                title=True,
+                subtitle=False,
+                company=False,
+                legend=True,
+                locator=False,
+                scale=True,
+                north=False,
+                metadata=False,
+                sources=False,
+                notes=False,
                 logo=False,
             ),
         )
     if scenario == "estandar":
         return cc.CartoMap(
             **comun,
-            titulo="Estudio de erosión de suelos",
-            subtitulo="Comarca de Granada · escenario actual",
-            empresa="CartoCanvas S.L.",
-            datos=[
-                cc.Dato("Superficie", ""),
-                cc.Dato("Escenario", "Actual"),
-                cc.Dato("Propietario", "Ayuntamiento de Granada"),
-                cc.Dato("Referencia", "EXP-2026-001"),
+            title="Estudio de erosión de suelos",
+            subtitle="Comarca de Granada · escenario actual",
+            company="CartoCanvas S.L.",
+            metadata=[
+                cc.DataRow("Superficie", ""),
+                cc.DataRow("Escenario", "Actual"),
+                cc.DataRow("Propietario", "Ayuntamiento de Granada"),
+                cc.DataRow("Referencia", "EXP-2026-001"),
             ],
-            notas="Datos de ejemplo para revisión visual del plano.",
-            fuente_datos="Modelo RUSLE 2026 (datos simulados)",
-            codigo_plano="CC-ER-001",
+            notes="Datos de ejemplo para revisión visual del plano.",
+            data_source="Modelo RUSLE 2026 (datos simulados)",
+            drawing_code="CC-ER-001",
             version="1.0",
         )
     return cc.CartoMap(
         **comun,
-        titulo=(
+        title=(
             "Estudio integral de erosión de suelos y análisis multitemporal "
             "de coberturas en la comarca de Granada para el periodo 2020-2026"
         ),
-        subtitulo=(
+        subtitle=(
             "Escenario actual y proyecciones · documento técnico de "
             "seguimiento con metodología RUSLE revisada"
         ),
-        empresa="Organismo Público de Cartografía y Estudios Territoriales",
-        datos=[
-            cc.Dato(f"Metadato de control número {i + 1}", f"Valor extenso {i + 1}")
+        company="Organismo Público de Cartografía y Estudios Territoriales",
+        metadata=[
+            cc.DataRow(f"Metadato de control número {i + 1}", f"Valor extenso {i + 1}")
             for i in range(14)
         ],
-        notas=(
+        notes=(
             "Nota metodológica extensa con supuestos, limitaciones y "
             "advertencias de uso del modelo. " * 12
         ),
-        fuente_datos=(
+        data_source=(
             "Modelo RUSLE 2026, series oficiales de coberturas y datos "
             "topográficos derivados de LiDAR (documentación de ejemplo)"
         ),
-        autor="Unidad de Cartografía",
-        codigo_plano="CC-ER-2026-001",
+        author="Unidad de Cartografía",
+        drawing_code="CC-ER-2026-001",
         version="2.3",
     )
 
@@ -319,25 +319,25 @@ def main() -> None:
     total = 0
     total_expected = len(FAMILIES) * len(PAPERS) * len(SCENARIOS)
     with tempfile.TemporaryDirectory(prefix="cartocanvas_gallery_") as tmp:
-        for template, slug, orientacion in FAMILIES:
-            for formato in PAPERS:
+        for template, slug, orientation in FAMILIES:
+            for format in PAPERS:
                 for scenario in SCENARIOS:
-                    nombre = f"{slug}_{formato}_{orientacion}_{scenario}"
-                    zona_w, zona_h = _zona_mapa(
-                        scenario, template, formato, orientacion
+                    name = f"{slug}_{format}_{orientation}_{scenario}"
+                    zona_w, zona_h = _map_zone(
+                        scenario, template, format, orientation
                     )
-                    ruta, gdf = _synthetic_data(
-                        Path(tmp), zona_w, zona_h, nombre
+                    path, gdf = _synthetic_data(
+                        Path(tmp), zona_w, zona_h, name
                     )
-                    salida = OUT / f"{nombre}.pdf"
-                    plano = _plano(
-                        scenario, template, formato, orientacion,
-                        salida, ruta, gdf,
+                    output = OUT / f"{name}.pdf"
+                    map_obj = _build_map(
+                        scenario, template, format, orientation,
+                        output, path, gdf,
                     )
-                    plano.generar()
+                    map_obj.generate()
                     total += 1
                     print(
-                        f"[{total:02d}/{total_expected}] {nombre}.pdf + .png"
+                        f"[{total:02d}/{total_expected}] {name}.pdf + .png"
                     )
     print(f"\nGalería generada en: {OUT} ({total * 2} archivos)")
 

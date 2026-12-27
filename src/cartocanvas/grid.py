@@ -15,61 +15,61 @@ import math
 import numpy as np
 
 from .defaults import (
+    LOCATOR_GRID_STEPS,
     MAP_FRAME_PT,
-    PASOS_RETICULA_SITUACION,
-    RETICULA_ETIQUETAS_OBJETIVO,
+    TARGET_GRID_LABELS,
 )
 
 _NICE_MULTIPLIERS = (1.0, 2.0, 2.5, 5.0)
 
 
-def _fmt_numero(v: float) -> str:
+def _format_number(v: float) -> str:
     return f"{round(v):,}".replace(",", " ")
 
 
-def _paso(ancho: float, pasos: list[int], max_tramos: int) -> int:
+def _step(ancho: float, steps: list[int], max_tramos: int) -> int:
     # El ultimo paso de la lista es el mas grueso: si ninguno cabe en
     # ``max_tramos`` tramos, se usa ese (evita StopIteration y mapas en blanco).
-    return next((p for p in pasos if ancho / p <= max_tramos), pasos[-1])
+    return next((p for p in steps if ancho / p <= max_tramos), steps[-1])
 
 
-def _pasos_candidatos(span: float) -> list[float]:
+def _candidate_steps(span: float) -> list[float]:
     """Nice round grid steps (1, 2, 2.5, 5 x 10^n) around ``span``."""
     if span <= 0:
         return [1.0]
     exp_lo = math.floor(math.log10(span)) - 2
     exp_hi = math.ceil(math.log10(span)) + 1
-    pasos: set[float] = set()
+    steps: set[float] = set()
     for exp in range(exp_lo, exp_hi + 1):
         for mult in _NICE_MULTIPLIERS:
-            valor = mult * (10.0 ** exp)
-            if valor < 1.0:
+            value = mult * (10.0 ** exp)
+            if value < 1.0:
                 continue
             # Keep projected UTM coordinates as round whole metres.
-            if abs(valor - round(valor)) > 1e-9:
+            if abs(value - round(value)) > 1e-9:
                 continue
-            pasos.add(float(round(valor)))
-    return sorted(pasos)
+            steps.add(float(round(value)))
+    return sorted(steps)
 
 
-def _posiciones_eje(lo: float, hi: float, paso: float) -> list[float]:
+def _axis_positions(lo: float, hi: float, pitch: float) -> list[float]:
     """Grid positions inside ``[lo, hi)`` aligned to multiples of ``paso``."""
-    if paso <= 0 or hi <= lo:
+    if pitch <= 0 or hi <= lo:
         return []
     eps = 1e-9
-    inicio = math.ceil(lo / paso - eps) * paso
-    valores: list[float] = []
-    v = inicio
+    start = math.ceil(lo / pitch - eps) * pitch
+    values: list[float] = []
+    v = start
     # Guard against pathological iteration counts if something goes wrong.
     for _ in range(10_000):
-        if v >= hi - eps * paso:
+        if v >= hi - eps * pitch:
             break
-        valores.append(v)
-        v += paso
-    return valores
+        values.append(v)
+        v += pitch
+    return values
 
 
-def _candidatos_eje(
+def _axis_candidates(
     lo: float,
     hi: float,
     objetivo: int,
@@ -80,23 +80,23 @@ def _candidatos_eje(
     if span <= 0:
         return []
     options = [
-        (paso, posiciones)
-        for paso in _pasos_candidatos(span)
-        for posiciones in (_posiciones_eje(lo, hi, paso),)
-        if 1 <= len(posiciones) <= max_etiquetas
+        (pitch, positions)
+        for pitch in _candidate_steps(span)
+        for positions in (_axis_positions(lo, hi, pitch),)
+        if 1 <= len(positions) <= max_etiquetas
     ]
     if not options:
         # No candidate fits the budget: take the coarsest available step.
-        paso = _pasos_candidatos(span)[-1]
-        posiciones = _posiciones_eje(lo, hi, paso)
-        return [(paso, posiciones)] if posiciones else []
+        pitch = _candidate_steps(span)[-1]
+        positions = _axis_positions(lo, hi, pitch)
+        return [(pitch, positions)] if positions else []
     # Avoid an edge with only a handful of labels when denser options exist.
-    minimo = min(max(1, objetivo - 1), max_etiquetas)
-    preferidos = [item for item in options if len(item[1]) >= minimo]
+    minimum = min(max(1, objetivo - 1), max_etiquetas)
+    preferidos = [item for item in options if len(item[1]) >= minimum]
     return preferidos or options
 
 
-def _elegir_paso(
+def _choose_step(
     lo: float,
     hi: float,
     *,
@@ -104,7 +104,7 @@ def _elegir_paso(
     max_etiquetas: int,
 ) -> tuple[float, list[float]]:
     """Pick the nice step whose label count stays closest to ``objetivo``."""
-    options = _candidatos_eje(lo, hi, objetivo, max_etiquetas)
+    options = _axis_candidates(lo, hi, objetivo, max_etiquetas)
     if not options:
         return 1.0, []
     # On a tie prefer the denser grid (count >= target): an edge with eight
@@ -119,7 +119,7 @@ def _elegir_paso(
     return options[0]
 
 
-def _elegir_pasos(
+def _choose_steps(
     extent: tuple[float, float, float, float],
     *,
     objetivo: int,
@@ -128,11 +128,11 @@ def _elegir_pasos(
 ) -> tuple[list[float], list[float]]:
     """Choose the x and y grid steps together so both edges show a similar count."""
     x0, y0, x1, y1 = extent
-    opciones_x = _candidatos_eje(x0, x1, objetivo, max_x)
-    opciones_y = _candidatos_eje(y0, y1, objetivo, max_y)
+    opciones_x = _axis_candidates(x0, x1, objetivo, max_x)
+    opciones_y = _axis_candidates(y0, y1, objetivo, max_y)
     if not opciones_x or not opciones_y:
-        _, xs = _elegir_paso(x0, x1, objetivo=objetivo, max_etiquetas=max_x)
-        _, ys = _elegir_paso(y0, y1, objetivo=objetivo, max_etiquetas=max_y)
+        _, xs = _choose_step(x0, x1, objetivo=objetivo, max_etiquetas=max_x)
+        _, ys = _choose_step(y0, y1, objetivo=objetivo, max_etiquetas=max_y)
         return xs, ys
 
     mejor: tuple[float, list[float], list[float]] | None = None
@@ -155,7 +155,7 @@ def _elegir_pasos(
     return mejor[1], mejor[2]
 
 
-def _dimensiones_mm(ax, ancho_mm: float | None, alto_mm: float | None) -> tuple[float, float]:
+def _dimensions_mm(ax, width_mm: float | None, height_mm: float | None) -> tuple[float, float]:
     """Physical size of the axes in millimetres (figure fallback)."""
     fig = getattr(ax, "figure", None)
     if fig is not None:
@@ -169,22 +169,22 @@ def _dimensiones_mm(ax, ancho_mm: float | None, alto_mm: float | None) -> tuple[
     else:
         ancho_real = alto_real = 0.0
     return (
-        float(ancho_mm) if ancho_mm and ancho_mm > 0 else ancho_real,
-        float(alto_mm) if alto_mm and alto_mm > 0 else alto_real,
+        float(width_mm) if width_mm and width_mm > 0 else ancho_real,
+        float(height_mm) if height_mm and height_mm > 0 else alto_real,
     )
 
 
-def reticula_principal(
+def draw_main_grid(
     ax,
     extent,
     *,
-    color_linea: str = "w",
-    alpha_linea: float = 0.45,
-    color_texto: str = "#1a1a1a",
+    line_color: str = "w",
+    line_alpha: float = 0.45,
+    text_color: str = "#1a1a1a",
     fontsize: float = 5.5,
     factor: float = 1.0,
-    ancho_mm: float | None = None,
-    alto_mm: float | None = None,
+    width_mm: float | None = None,
+    height_mm: float | None = None,
 ) -> None:
     """UTM graticule of the main map with labels on the bottom/left edges.
 
@@ -195,7 +195,7 @@ def reticula_principal(
     target count independently of the extent.
     """
     x0, y0, x1, y1 = extent
-    ancho, alto = _dimensiones_mm(ax, ancho_mm, alto_mm)
+    ancho, alto = _dimensions_mm(ax, width_mm, height_mm)
     bb = {"boxstyle": "round,pad=0.12", "fc": "white", "ec": "none", "alpha": 0.75}
     tam = fontsize * factor
     lw = 0.35 * factor
@@ -203,10 +203,10 @@ def reticula_principal(
 
     # Rough label footprint (7-char UTM number) at the current font size.
     etiqueta_mm = 7 * 0.62 * tam * 25.4 / 72.0 + 3.0 * factor
-    objetivo = RETICULA_ETIQUETAS_OBJETIVO
+    objetivo = TARGET_GRID_LABELS
     max_x = max(2, int(ancho / etiqueta_mm) + 1) if ancho > 0 else objetivo
     max_y = max(2, int(alto / etiqueta_mm) + 1) if alto > 0 else objetivo
-    xs, ys = _elegir_pasos(
+    xs, ys = _choose_steps(
         (x0, y0, x1, y1), objetivo=objetivo, max_x=max_x, max_y=max_y
     )
     ancho_eje = max(1e-9, x1 - x0)
@@ -216,8 +216,8 @@ def reticula_principal(
     )
 
     for x in xs:
-        ax.plot([x, x], [y0, y1], color=color_linea, lw=lw,
-                alpha=alpha_linea, zorder=6)
+        ax.plot([x, x], [y0, y1], color=line_color, lw=lw,
+                alpha=line_alpha, zorder=6)
         frac = (x - x0) / ancho_eje
         if frac < margen_lbl:
             ha, dx = "left", offset
@@ -225,26 +225,26 @@ def reticula_principal(
             ha, dx = "right", -offset
         else:
             ha, dx = "center", 0.0
-        ax.annotate(_fmt_numero(x), (x, y0), xytext=(dx, -offset),
+        ax.annotate(_format_number(x), (x, y0), xytext=(dx, -offset),
                     textcoords="offset points", ha=ha, va="top",
-                    fontsize=tam, color=color_texto, bbox=bb,
+                    fontsize=tam, color=text_color, bbox=bb,
                     annotation_clip=False)
     for y in ys:
-        ax.plot([x0, x1], [y, y], color=color_linea, lw=lw,
-                alpha=alpha_linea, zorder=6)
-        ax.annotate(_fmt_numero(y), (x0, y), xytext=(-offset, 0),
+        ax.plot([x0, x1], [y, y], color=line_color, lw=lw,
+                alpha=line_alpha, zorder=6)
+        ax.annotate(_format_number(y), (x0, y), xytext=(-offset, 0),
                     textcoords="offset points", ha="right", va="center",
-                    rotation=90, fontsize=tam, color=color_texto, bbox=bb,
+                    rotation=90, fontsize=tam, color=text_color, bbox=bb,
                     annotation_clip=False)
 
     ax.set_xticks([])
     ax.set_yticks([])
     for sp in ax.spines.values():
         sp.set_linewidth(MAP_FRAME_PT * factor)
-        sp.set_color(color_texto)
+        sp.set_color(text_color)
 
 
-def reticula_situacion(
+def draw_locator_grid(
     ax,
     extent,
     *,
@@ -255,8 +255,8 @@ def reticula_situacion(
 ) -> None:
     """Coarse grid (100/250/500 km) of the locator map."""
     x0, y0, x1, y1 = extent
-    paso = _paso(x1 - x0, PASOS_RETICULA_SITUACION, 6)
-    for x in np.arange(np.ceil(x0 / paso) * paso, x1, paso):
+    pitch = _step(x1 - x0, LOCATOR_GRID_STEPS, 6)
+    for x in np.arange(np.ceil(x0 / pitch) * pitch, x1, pitch):
         ax.axvline(x, color=color, lw=lw * factor, alpha=alpha)
-    for y in np.arange(np.ceil(y0 / paso) * paso, y1, paso):
+    for y in np.arange(np.ceil(y0 / pitch) * pitch, y1, pitch):
         ax.axhline(y, color=color, lw=lw * factor, alpha=alpha)

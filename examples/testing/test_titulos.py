@@ -6,23 +6,23 @@ import cartocanvas as cc
 
 
 def main() -> None:
-    plano = plano_base(
+    map_obj = plano_base(
         "test_titulos",
-        titulo="Estudio de erosion del suelo por RUSLE",
-        subtitulo="Analisis multitemporal - escenario actual y proyecciones",
-        empresa="CartoCanvas S.L. - Departamento de Cartografia",
-        leyenda=cc.Leyenda(
-            titulo="EROSION",
-            entradas=[
-                cc.RasterRampa(
+        title="Estudio de erosion del suelo por RUSLE",
+        subtitle="Analisis multitemporal - escenario actual y proyecciones",
+        company="CartoCanvas S.L. - Departamento de Cartografia",
+        legend=cc.Legend(
+            title="EROSION",
+            entries=[
+                cc.RasterRamp(
                     RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
             ],
         ),
     )
-    ruta = plano.generar()
-    print("Generado:", ruta)
+    path = map_obj.generate()
+    print("Generado:", path)
 
 
 if __name__ == "__main__":

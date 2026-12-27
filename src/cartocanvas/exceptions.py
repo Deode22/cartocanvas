@@ -15,7 +15,7 @@ class RasterError(CartoCanvasError):
     """Problemas con un raster de entrada."""
 
 
-class SinDatosValidosError(RasterError):
+class NoValidDataError(RasterError):
     """Un raster no contiene datos validos despues de reproyectar."""
 
 

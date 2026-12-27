@@ -5,26 +5,26 @@ from _comun import RUSLE, plano_base
 import cartocanvas as cc
 
 
-def _plano(nombre: str, escala: int) -> None:
-    plano = plano_base(
-        nombre,
-        escala_situacion=escala,
-        leyenda=cc.Leyenda(
-            titulo="EROSION",
-            entradas=[
-                cc.RasterRampa(
+def _build_map(name: str, scale: int) -> None:
+    map_obj = plano_base(
+        name,
+        locator_scale=scale,
+        legend=cc.Legend(
+            title="EROSION",
+            entries=[
+                cc.RasterRamp(
                     RUSLE, colormap="RdYlGn_r", vmin=0, vmax=100,
-                    etiqueta="RUSLE (t/ha·año)",
+                    label="RUSLE (t/ha·año)",
                 ),
             ],
         ),
     )
-    print("Generado:", plano.generar())
+    print("Generado:", map_obj.generate())
 
 
 def main() -> None:
-    _plano("test_escala_situacion_2m", 2_000_000)
-    _plano("test_escala_situacion_30m", 30_000_000)
+    _build_map("test_escala_situacion_2m", 2_000_000)
+    _build_map("test_escala_situacion_30m", 30_000_000)
 
 
 if __name__ == "__main__":
