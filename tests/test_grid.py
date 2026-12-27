@@ -106,6 +106,19 @@ class TestReticulaResponsiva:
         assert 5 <= len(etiquetas_y) <= 8
         assert abs(len(etiquetas_x) - len(etiquetas_y)) <= 2
 
+    def test_etiqueta_x_junto_al_borde_no_sale_del_marco(self):
+        ax = _axes()
+        reticula_principal(
+            ax, (439_500, 4_100_000, 495_500, 4_117_000),
+            ancho_mm=180, alto_mm=140,
+        )
+        etiquetas_x = sorted(
+            [t for t in ax.texts if t.get_rotation() == 0],
+            key=lambda t: t.xy[0],
+        )
+        assert etiquetas_x[0].xy[0] == pytest.approx(440_000)
+        assert etiquetas_x[0].get_ha() == "left"
+
 
 class TestEscalaYExtent:
     def test_escala_redonda_normal(self):

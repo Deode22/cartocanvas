@@ -208,6 +208,12 @@ class TestIsoGeometry:
                 assert my1 - my0 > 0.30 * lay.page_h
 
 
+def test_iso_projection_uses_compact_epsg_code():
+    from pyproj import CRS
+
+    assert CartoMap._proyeccion_corta(CRS.from_epsg(25831)) == "EPSG:25831"
+
+
 def test_iso_chrome_is_monochrome():
     lay = Layout.cargar("iso-norm", "A4")
     plano = CartoMap(

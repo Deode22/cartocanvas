@@ -1373,9 +1373,7 @@ class CartoMap:
         tipo = self.tipo_documento or traducir(
             "PLANO CARTOGRÁFICO", self.lang
         ) or "CARTOGRAPHIC PLAN"
-        proyeccion = (
-            crs_mod.proyeccion_nombre(crs_obj) if crs_obj is not None else "-"
-        )
+        proyeccion = self._proyeccion_corta(crs_obj)
         escala_txt = f"1:{formatear_entero(escala, self.lang)}"
         if layout.orientacion == "apaisado":
             orient_txt = "Landscape" if self.lang == "EN" else "Apaisado"
@@ -1601,32 +1599,61 @@ class CartoMap:
                 etiqueta_escala=etiqueta_escala,
             )
 
-    def _filas_datos(self, escala, crs_obj, ext):
+    @staticmethod
+    def _proyeccion_corta(crs_obj) -> str:
+        """Compact CRS label for ISO title-block and metadata cells."""
+        if crs_obj is None:
+            return "-"
+        try:
+            epsg = crs_obj.to_epsg()
+        except Exception:
+            epsg = None
+        if epsg:
+            return f"EPSG:{epsg}"
+        return crs_mod.proyeccion_nombre(crs_obj)
+
+    def _filas_datos(
+        self, escala, crs_obj, ext, *, proyeccion_corta: bool = False
+    ):
         del escala  # the representative fraction sits with the scale bar
         lat, lon = crs_mod.latlon_centro(ext, crs_obj)
         lat_s = f"{lat:.4f}° {traducir('N' if lat >= 0 else 'S', self.lang)}"
         lon_s = f"{abs(lon):.4f}° {traducir('E' if lon >= 0 else 'O', self.lang)}"
         filas: list[tuple[str, str]] = []
         filas.append((
-            traducir("Proyección", self.lang),
-            crs_mod.proyeccion_nombre(crs_obj),
+            traducir("Proyección", self.lang) or "Proyección",
+            self._proyeccion_corta(crs_obj)
+            if proyeccion_corta
+            else crs_mod.proyeccion_nombre(crs_obj),
         ))
         filas.append((
-            traducir("Centro", self.lang), f"{lat_s}   {lon_s}",
+            traducir("Centro", self.lang) or "Centro",
+            f"{lat_s}   {lon_s}",
         ))
         filas += [(d.etiqueta, d.valor) for d in self.datos]
         if self.codigo_plano:
-            filas.append((traducir("Código", self.lang), self.codigo_plano))
+            filas.append((
+                traducir("Código", self.lang) or "Código",
+                self.codigo_plano,
+            ))
         if self.version:
-            filas.append((traducir("Versión", self.lang), self.version))
+            filas.append((
+                traducir("Versión", self.lang) or "Versión",
+                self.version,
+            ))
         if self.autor:
-            filas.append((traducir("Autor", self.lang), self.autor))
+            filas.append((
+                traducir("Autor", self.lang) or "Autor",
+                self.autor,
+            ))
         return filas
 
     def _dibujar_datos(self, fig, layout, zona, escala, crs_obj, ext, area,
                        estilo) -> None:
         ax = nueva_caja(fig, layout, zona, estilo=estilo)
-        filas = self._filas_datos(escala, crs_obj, ext)
+        filas = self._filas_datos(
+            escala, crs_obj, ext, proyeccion_corta=bool(layout.iso)
+        )
         if not filas:
             return
 
