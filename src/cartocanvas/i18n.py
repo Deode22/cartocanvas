@@ -34,6 +34,33 @@ _CATALOGO: dict[str, dict[str, str]] = {
     "Código": {"EN": "Drawing no.", "ES": "Código"},
     "Versión": {"EN": "Version", "ES": "Versión"},
     "Autor": {"EN": "Author", "ES": "Autor"},
+    # ISO 7200 title block fields
+    "PROPIETARIO LEGAL": {"EN": "LEGAL OWNER", "ES": "PROPIETARIO LEGAL"},
+    "NÚMERO DE IDENTIFICACIÓN": {
+        "EN": "IDENTIFICATION NUMBER",
+        "ES": "NÚMERO DE IDENTIFICACIÓN",
+    },
+    "ÍNDICE DE REVISIÓN": {
+        "EN": "REVISION INDEX",
+        "ES": "ÍNDICE DE REVISIÓN",
+    },
+    "FECHA DE EDICIÓN": {"EN": "DATE OF ISSUE", "ES": "FECHA DE EDICIÓN"},
+    "HOJA": {"EN": "SHEET", "ES": "HOJA"},
+    "IDIOMA": {"EN": "LANGUAGE", "ES": "IDIOMA"},
+    "TÍTULO": {"EN": "TITLE", "ES": "TÍTULO"},
+    "TÍTULO SUPLEMENTARIO": {
+        "EN": "SUPPLEMENTARY TITLE",
+        "ES": "TÍTULO SUPLEMENTARIO",
+    },
+    "CREADO POR": {"EN": "CREATOR", "ES": "CREADO POR"},
+    "APROBADO POR": {"EN": "APPROVAL PERSON", "ES": "APROBADO POR"},
+    "TIPO DE DOCUMENTO": {"EN": "DOCUMENT TYPE", "ES": "TIPO DE DOCUMENTO"},
+    "PROYECCIÓN": {"EN": "PROJECTION", "ES": "PROYECCIÓN"},
+    "ESCALA": {"EN": "SCALE", "ES": "ESCALA"},
+    "TAMAÑO / ORIENTACIÓN": {
+        "EN": "SHEET SIZE / ORIENTATION",
+        "ES": "TAMAÑO / ORIENTACIÓN",
+    },
     "NOTAS": {"EN": "NOTES", "ES": "NOTAS"},
     "FUENTES": {"EN": "SOURCES", "ES": "FUENTES"},
     "Fuente de datos:": {"EN": "Data source:", "ES": "Fuente de datos:"},
