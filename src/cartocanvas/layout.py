@@ -265,10 +265,10 @@ class Layout:
 
         ``default``, ``normalized`` and ``poster`` accept any A4/A3 size and
         either orientation, plus block toggles and measured content for the
-        responsive layout engine. ``iso_norm=True`` upgrades ``normalized`` and
-        ``poster`` to their ISO 5457/7200 sheet variants (``iso_normalized`` /
-        ``iso_poster``), also available directly by template name. JSON layouts
-        remain exact, format-specific sheets for backwards compatibility.
+        responsive layout engine. ``iso_norm=True`` upgrades ``normalized``
+        to the ISO 5457/7200 sheet variant (``iso_normalized`` / ``iso-norm``),
+        also available directly by template name. JSON layouts remain exact,
+        format-specific sheets for backwards compatibility.
         """
         from .templates import es_plantilla
 
@@ -285,8 +285,8 @@ class Layout:
             )
         if iso_norm:
             raise LayoutError(
-                "iso_norm solo se aplica a las plantillas integradas "
-                "normalized, poster o iso-norm."
+                "iso_norm solo se aplica a la plantilla integrada "
+                "normalized o iso-norm."
             )
         ruta = os.path.join(
             os.path.dirname(__file__), "assets", "layouts", f"{nombre}.json"

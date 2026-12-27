@@ -103,22 +103,12 @@ _TEMPLATE_ALIASES = {
     "iso_norm_normalized": "iso_normalized",
     "normalized_iso": "iso_normalized",
     "normalized_iso_norm": "iso_normalized",
-    "iso_poster": "iso_poster",
-    "iso-poster": "iso_poster",
-    "iso_norm_poster": "iso_poster",
-    "poster_iso": "iso_poster",
-    "poster_iso_norm": "iso_poster",
     "vertical_iso_normalized": "vertical_iso_normalized",
     "vertical-iso-normalized": "vertical_iso_normalized",
     "vertical_iso_norm": "vertical_iso_normalized",
     "vertical-iso-norm": "vertical_iso_normalized",
     "iso_norm_vertical": "vertical_iso_normalized",
     "iso_normalized_vertical": "vertical_iso_normalized",
-    "vertical_iso_poster": "vertical_iso_poster",
-    "vertical-iso-poster": "vertical_iso_poster",
-    "vertical_iso_norm_poster": "vertical_iso_poster",
-    "iso_poster_vertical": "vertical_iso_poster",
-    "iso_norm_poster_vertical": "vertical_iso_poster",
 }
 
 VERTICAL_TEMPLATES = (
@@ -126,16 +116,13 @@ VERTICAL_TEMPLATES = (
     "vertical_poster",
     "vertical_commercial",
     "vertical_iso_normalized",
-    "vertical_iso_poster",
 )
 HORIZONTAL_TEMPLATES = (
-    "default", "normalized", "poster", "iso_normalized", "iso_poster",
+    "default", "normalized", "poster", "iso_normalized",
 )
 ISO_TEMPLATES = (
     "iso_normalized",
-    "iso_poster",
     "vertical_iso_normalized",
-    "vertical_iso_poster",
 )
 
 TITLE_PANEL_PT = 15.0
@@ -177,8 +164,7 @@ def normalizar_plantilla(nombre: str | None) -> str:
         raise LayoutError(
             f"Plantilla desconocida: {nombre!r}. Usa default, normalized, "
             "poster, vertical_normalized, vertical_poster, "
-            "vertical_commercial, iso-norm, iso-poster o sus variantes "
-            "verticales."
+            "vertical_commercial, iso-norm o vertical_iso_normalized."
         )
     return _TEMPLATE_ALIASES[clave]
 
@@ -2088,7 +2074,7 @@ def _build_vertical_commercial(
 
 
 # ---------------------------------------------------------------------------
-# ISO 5457 / ISO 7200 sheet family (iso_normalized / iso_poster)
+# ISO 5457 / ISO 7200 sheet family (iso_normalized)
 # ---------------------------------------------------------------------------
 
 ISO_MARGIN_LEFT_MM = 20.0
@@ -2144,7 +2130,8 @@ def _iso_meta(
         "margen_izquierdo_mm": ISO_MARGIN_LEFT_MM,
         "margen_resto_mm": ISO_MARGIN_OTHER_MM,
         "marco_mm": 0.7,
-        "cuadricula_mm": 50.0,
+        "cuadricula": False,
+        "marcas_centrado": False,
         "pagina_mm": (page_w, page_h),
     }
 
@@ -2620,293 +2607,6 @@ def _build_iso_normalized_vertical(
     }
 
 
-def _build_iso_poster_horizontal(
-    plantilla: str,
-    fmt: str,
-    orientacion: str,
-    page_w: float,
-    page_h: float,
-    s: float,
-    typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    panel_pos: str,
-    margen_encuadernacion: float,
-) -> dict:
-    del panel_pos  # ISO title block is always anchored bottom-right.
-    g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
-    b = _iso_bounds(page_w, page_h, margen_encuadernacion)
-    left, right, bottom, top = b["left"], b["right"], b["bottom"], b["top"]
-    width, height = b["width"], b["height"]
-    gap = g(4.0)
-    tb_h = _iso_tb_height(fmt)
-    panel_w = min(170.0, max(82.0, width * 0.33))
-    panel_x = right - panel_w
-    main_w = max(40.0, panel_x - gap - left)
-    sidebar_top = top
-    sidebar_bottom = bottom + tb_h + gap
-    sidebar_h = max(20.0, sidebar_top - sidebar_bottom)
-
-    has_title = _has_title_block(c)
-    specs = _sidebar_specs(c, contenido, panel_w, typ, g, s, True)
-    has_sidebar = has_title or bool(specs)
-    zonas: dict = {
-        "mapa_principal": {
-            "x": left, "y": bottom, "w": main_w, "h": height,
-        },
-    }
-    if has_sidebar:
-        if has_title:
-            show_company = not c["logo"]
-            tit = _medir_titulo_panel(
-                contenido, panel_w - 2 * PANEL_PADDING_MM * typ, typ,
-                mostrar_empresa=show_company,
-            )
-            title_h = min(tit["height"], max(g(18.0), sidebar_h * 0.50))
-            zonas["banda_titulo"] = {
-                "x": panel_x, "y": sidebar_top - title_h,
-                "w": panel_w, "h": title_h, "estilo": "panel",
-                "render": tit, "altura_real": tit["height"],
-            }
-            rows_top = sidebar_top - title_h - (g(1.5) if specs else 0.0)
-        else:
-            rows_top = sidebar_top
-        rows_h = max(10.0, rows_top - sidebar_bottom)
-        heights, gap_final, metas = _allocate_sidebar(
-            specs, panel_w, rows_h, typ, g(2.4), contenido,
-            landscape=True,
-        )
-        filas = _make_sidebar_rows(
-            specs, heights, metas, panel_x, panel_w, contenido, typ,
-            borde=True, fondo=True, poster=False,
-        )
-        if filas:
-            alto_filas = sum(float(f["h"]) for f in filas) + (
-                gap_final * max(0, len(filas) - 1)
-            )
-            rows_bottom = max(sidebar_bottom, rows_top - alto_filas)
-            zonas["cajetin"] = {
-                "x": panel_x, "w": panel_w, "top": rows_top,
-                "bottom": rows_bottom, "gap": gap_final, "filas": filas,
-                "sombra": False, "responsiva": True, "tolerante": True,
-                "plantilla": plantilla, "estilo_panel": "iso",
-            }
-    tb = {"x": panel_x, "y": bottom, "w": panel_w, "h": tb_h}
-    return {
-        "formato": fmt,
-        "plantilla": plantilla,
-        "orientacion": orientacion,
-        "pagina_mm": (page_w, page_h),
-        "margen": ISO_MARGIN_OTHER_MM,
-        "zonas": zonas,
-        "iso": _iso_meta(
-            fmt, orientacion, page_w, page_h, b, tb, "poster"
-        ),
-    }
-
-
-def _build_iso_poster_vertical(
-    plantilla: str,
-    fmt: str,
-    orientacion: str,
-    page_w: float,
-    page_h: float,
-    s: float,
-    typ: float,
-    contenido: dict,
-    bloques: Bloques,
-    margen_encuadernacion: float,
-) -> dict:
-    g = lambda v: v * s  # noqa: E731
-    c = _filter_content(contenido, bloques)
-    b = _iso_bounds(page_w, page_h, margen_encuadernacion)
-    left, right, bottom, top = b["left"], b["right"], b["bottom"], b["top"]
-    width, height = b["width"], b["height"]
-    gap = g(3.0)
-    collar = g(4.0)
-    tb_h = _iso_tb_height(fmt)
-    tb_w = min(180.0, max(95.0, width * 0.70))
-    tb_x = right - tb_w
-    strip_w = max(22.0, tb_x - gap - left)
-
-    has_title = _has_title_block(c)
-    pad_title = g(4.5)
-    tit = (
-        _medir_titulo_hero(
-            contenido, max(10.0, width - 2 * pad_title), typ,
-            grande=True, mostrar_empresa=not c["logo"],
-        )
-        if has_title
-        else {"lineas": [], "meta": None, "height": 0.0}
-    )
-    title_h = tit["height"]
-    zonas: dict = {}
-    if has_title:
-        zonas["banda_titulo"] = {
-            "x": left, "y": top - title_h, "w": width, "h": title_h,
-            "estilo": "editorial", "render": tit,
-        }
-    map_top = top - title_h - (gap if has_title else 0.0)
-
-    # Left strip beside the title block: logo + north/scale.
-    strip_items: list[dict] = []
-    if c["logo"]:
-        strip_items.append({
-            "id": "logo", "nat": g(11.0), "min": g(8.0), "max": g(15.0),
-        })
-    if c["norte_escala"]:
-        strip_items.append({
-            "id": "norte_escala", "nat": g(12.0), "min": g(9.0),
-            "max": g(15.0),
-        })
-    rows = _iso_place_items(
-        strip_items, left, strip_w, bottom + tb_h, bottom,
-        gap, contenido, typ,
-    )
-
-    upper_bottom = bottom + tb_h + gap
-    avail_w = max(20.0, width - gap)
-    left_items: list[dict] = []
-    if c["leyenda"]:
-        left_items.append({
-            "id": "leyenda", "nat": g(18.0), "min": g(11.0),
-            "flex": True, "max": g(64.0),
-        })
-    if c["datos"]:
-        nat_datos = min(
-            _data_height(int(contenido.get("n_datos", 3)), typ), g(46.0)
-        )
-        left_items.append({
-            "id": "datos", "nat": max(g(12.0), nat_datos),
-            "min": g(12.0), "flex": True,
-            "max": min(g(58.0), nat_datos * 1.3 + g(6.0)),
-        })
-    if c["notas"]:
-        notas_nat, _ = _notes_height(
-            c["notas"], avail_w * 0.56, typ, max_lines=6
-        )
-        nh = min(max(g(12.0), notas_nat), g(26.0))
-        left_items.append({
-            "id": "notas", "nat": nh, "min": g(10.0), "flex": True,
-            "max": min(g(30.0), nh * 1.25 + g(4.0)),
-        })
-    right_items: list[dict] = []
-    if c["situacion"]:
-        right_items.append({
-            "id": "situacion", "nat": g(44.0), "min": g(30.0),
-            "flex": True, "max": min(g(60.0), g(44.0) * 1.25 + g(4.0)),
-        })
-
-    if left_items and right_items:
-        left_w = avail_w * 0.56
-        right_w = avail_w - left_w
-        left_x = left
-        right_x = left + left_w + gap
-    elif left_items:
-        left_w = width
-        right_w = 0.0
-        left_x = left
-        right_x = left
-    else:
-        left_w = 0.0
-        right_w = width
-        left_x = left
-        right_x = left
-    for it in left_items:
-        if it["id"] == "leyenda":
-            lnat = max(
-                g(12.0),
-                _iso_legend_natural(contenido, left_w, typ, g(64.0)),
-            )
-            it["nat"] = lnat
-            it["max"] = min(g(72.0), lnat * 1.3 + g(4.0))
-        elif it["id"] == "notas":
-            nh, _ = _notes_height(
-                c["notas"], left_w, typ, max_lines=6
-            )
-            nh = min(max(g(12.0), nh), g(26.0))
-            it["nat"] = nh
-            it["max"] = min(g(30.0), nh * 1.25 + g(4.0))
-
-    fuentes_h = 0.0
-    fuentes_lines = 0
-    if c["fuentes"]:
-        fuentes_h, fuentes_lines = _sources_height(
-            contenido.get("fuentes") or "", width, typ, max_lines=2
-        )
-        fuentes_h = min(max(g(6.0), fuentes_h), g(9.0))
-    fuentes_block = (fuentes_h + gap) if fuentes_h > 0 else 0.0
-
-    upper_nat = max(
-        _iso_need(left_items, "nat", gap),
-        _iso_need(right_items, "nat", gap),
-    )
-    upper_min = max(
-        _iso_need(left_items, "min", gap),
-        _iso_need(right_items, "min", gap),
-    )
-    min_map = max(g(72.0), 0.32 * height)
-    upper_cap = max(
-        g(18.0),
-        map_top - upper_bottom - fuentes_block - collar - min_map,
-    )
-    upper_h = max(
-        g(18.0),
-        min(max(upper_nat, upper_min, g(18.0)), upper_cap),
-    )
-
-    if left_items:
-        rows.extend(
-            _iso_place_items(
-                left_items, left_x, left_w, upper_bottom + upper_h,
-                upper_bottom, gap, contenido, typ,
-                fuentes_lineas=fuentes_lines,
-            )
-        )
-    if right_items:
-        rows.extend(
-            _iso_place_items(
-                right_items, right_x, right_w, upper_bottom + upper_h,
-                upper_bottom, gap, contenido, typ,
-                fuentes_lineas=fuentes_lines,
-            )
-        )
-    fuentes_y = upper_bottom + upper_h
-    if fuentes_h > 0:
-        row = _panel_row(
-            "fuentes", left, width, fuentes_y, fuentes_y + fuentes_h,
-            contenido, typ, fuentes_lineas=fuentes_lines,
-        )
-        if row is not None:
-            rows.append(row)
-    map_bottom = fuentes_y + fuentes_block + collar
-    if map_top - map_bottom < 20.0:
-        map_bottom = max(bottom, map_top - 20.0)
-    zonas["mapa_principal"] = {
-        "x": left, "y": map_bottom, "w": width, "h": map_top - map_bottom,
-    }
-    if rows:
-        zonas["cajetin"] = {
-            "x": left, "w": width, "top": fuentes_y + fuentes_h,
-            "bottom": bottom, "gap": gap, "filas": rows,
-            "sombra": False, "responsiva": False, "tolerante": True,
-            "plantilla": plantilla, "estilo_panel": "iso",
-        }
-    tb = {"x": tb_x, "y": bottom, "w": tb_w, "h": tb_h}
-    return {
-        "formato": fmt,
-        "plantilla": plantilla,
-        "orientacion": orientacion,
-        "pagina_mm": (page_w, page_h),
-        "margen": ISO_MARGIN_OTHER_MM,
-        "zonas": zonas,
-        "iso": _iso_meta(
-            fmt, orientacion, page_w, page_h, b, tb, "poster"
-        ),
-    }
-
-
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
@@ -2926,19 +2626,14 @@ def build_layout(
     plantilla = normalizar_plantilla(template)
     if iso_norm:
         equivalente = {
-            "default": "iso_poster",
             "normalized": "iso_normalized",
-            "poster": "iso_poster",
             "iso_normalized": "iso_normalized",
-            "iso_poster": "iso_poster",
             "vertical_normalized": "vertical_iso_normalized",
-            "vertical_poster": "vertical_iso_poster",
             "vertical_iso_normalized": "vertical_iso_normalized",
-            "vertical_iso_poster": "vertical_iso_poster",
         }.get(plantilla)
         if equivalente is None:
             raise LayoutError(
-                "iso_norm solo se aplica a normalized, poster o iso-norm."
+                "iso_norm solo se aplica a normalized o iso-norm."
             )
         plantilla = equivalente
     fmt = (formato or FORMATO_POR_DEFECTO).upper()
@@ -2948,7 +2643,7 @@ def build_layout(
             raise LayoutError(
                 f"La plantilla '{plantilla}' es vertical (cajetin inferior); "
                 "no admite orientacion horizontal. Usa 'normalized', "
-                "'poster', 'iso-norm' o 'iso-poster' para hojas apaisadas."
+                "'poster' o 'iso-norm' para hojas apaisadas."
             )
         orient = "vertical"
     else:
@@ -2958,7 +2653,6 @@ def build_layout(
                 "poster": "vertical_poster",
                 "default": "vertical_poster",
                 "iso_normalized": "vertical_iso_normalized",
-                "iso_poster": "vertical_iso_poster",
             }[plantilla]
             orient = "vertical"
         else:
@@ -3021,18 +2715,8 @@ def build_layout(
             plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
             bloques_obj, margen_enc,
         )
-    if plantilla == "iso_poster":
-        return _build_iso_poster_horizontal(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, panel_pos or "right", margen_enc,
-        )
     if plantilla == "vertical_iso_normalized":
         return _build_iso_normalized_vertical(
-            plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
-            bloques_obj, margen_enc,
-        )
-    if plantilla == "vertical_iso_poster":
-        return _build_iso_poster_vertical(
             plantilla, fmt, orient, page_w, page_h, scale, typ, datos,
             bloques_obj, margen_enc,
         )

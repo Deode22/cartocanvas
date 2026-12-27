@@ -8,16 +8,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- ISO 5457 / ISO 7200 layout family: `iso_normalized` (`iso-norm` alias),
-  `iso_poster` (`iso-poster` alias) and portrait counterparts
-  `vertical_iso_normalized` / `vertical_iso_poster`. Fixed 20 mm left and
-  10 mm other borders, 0.7 mm frame, 10 mm centring marks, 50 mm reference
-  grid and a flat bottom-right ISO 7200 title block with legal owner,
-  identification number, revision, ISO issue date, sheet count, title,
-  supplementary title, creator, approval person, document type, projection,
-  scale and sheet size/orientation. `CartoMap.iso_norm=True` upgrades
-  `normalized`/`poster` to their ISO variants; new `aprobador` and
-  `tipo_documento` metadata fields feed the title block.
+- ISO 5457 / ISO 7200 layout family: `iso_normalized` (`iso-norm` alias) and
+  portrait `vertical_iso_normalized` only (no ISO poster variants). Fixed
+  20 mm left and 10 mm other borders, a clean 0.7 mm frame with no reference
+  grid or centring marks, monochrome chrome (north arrow, scale bar, panel
+  headers and highlights in black/grey, data in colour) and a flat bottom-right
+  ISO 7200 title block with measured wrapping and readable label/value type.
+  Mandatory fields: legal owner, identification number, revision, ISO issue
+  date, sheet count, title, supplementary title, creator, approval person,
+  document type, projection, scale and sheet size/orientation.
+  `CartoMap.iso_norm=True` upgrades `normalized` to `iso_normalized`; new
+  `aprobador` and `tipo_documento` metadata fields feed the title block.
 
 ## [0.2.0] - 2026-12-25
 

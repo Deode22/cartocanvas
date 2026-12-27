@@ -18,6 +18,7 @@ from cartocanvas.exceptions import LayoutError
 from cartocanvas.layout import Layout
 from cartocanvas.styles import (
     Clase,
+    Estilo,
     Geometria,
     Leyenda,
     RasterPaleta,
@@ -25,12 +26,10 @@ from cartocanvas.styles import (
 
 ISO_TEMPLATES = (
     "iso_normalized",
-    "iso_poster",
     "vertical_iso_normalized",
-    "vertical_iso_poster",
 )
 FORMATS = ("A4", "A3")
-VERTICAL = ("vertical_iso_normalized", "vertical_iso_poster")
+VERTICAL = ("vertical_iso_normalized",)
 
 CONTENIDO_ESTRES = {
     "titulo": (
@@ -95,10 +94,8 @@ class TestIsoAliasesAndFlags:
             ("iso-norm", "horizontal", "iso_normalized"),
             ("iso-norm", "vertical", "vertical_iso_normalized"),
             ("iso_norm", "horizontal", "iso_normalized"),
-            ("iso-poster", "horizontal", "iso_poster"),
-            ("iso-poster", "vertical", "vertical_iso_poster"),
             ("iso_normalized", "horizontal", "iso_normalized"),
-            ("iso_poster", "vertical", "vertical_iso_poster"),
+            ("iso_normalized", "vertical", "vertical_iso_normalized"),
         ],
     )
     def test_aliases(self, nombre, orientacion, esperado):
@@ -110,12 +107,11 @@ class TestIsoAliasesAndFlags:
         "base,iso_norm,esperado",
         [
             ("normalized", True, "iso_normalized"),
-            ("poster", True, "iso_poster"),
             ("normalized", False, "normalized"),
             ("poster", False, "poster"),
         ],
     )
-    def test_iso_norm_flag_upgrades_base_families(
+    def test_iso_norm_flag_upgrades_normalized_only(
         self, base, iso_norm, esperado
     ):
         lay = Layout.cargar(
@@ -128,14 +124,20 @@ class TestIsoAliasesAndFlags:
         assert Layout.cargar(
             "normalized", "A4", orientacion="vertical", iso_norm=True
         ).plantilla == "vertical_iso_normalized"
-        assert Layout.cargar(
-            "poster", "A4", orientacion="vertical", iso_norm=True
-        ).plantilla == "vertical_iso_poster"
 
-    def test_vertical_iso_templates_reject_horizontal(self):
-        for template in VERTICAL:
-            with pytest.raises(LayoutError):
-                Layout.cargar(template, "A4", orientacion="horizontal")
+    def test_poster_iso_variant_removed(self):
+        with pytest.raises(LayoutError):
+            Layout.cargar("iso-poster", "A4")
+        with pytest.raises(LayoutError):
+            Layout.cargar("poster", "A4", iso_norm=True)
+        with pytest.raises(LayoutError):
+            Layout.cargar("vertical_poster", "A4", iso_norm=True)
+
+    def test_vertical_iso_template_rejects_horizontal(self):
+        with pytest.raises(LayoutError):
+            Layout.cargar(
+                "vertical_iso_normalized", "A4", orientacion="horizontal"
+            )
 
     def test_json_layout_with_iso_flag_rejected(self):
         with pytest.raises(LayoutError):
@@ -157,11 +159,13 @@ class TestIsoGeometry:
         marco = iso["marco"]
         assert iso["margen_izquierdo_mm"] == pytest.approx(20.0)
         assert iso["margen_resto_mm"] == pytest.approx(10.0)
+        assert iso["marco_mm"] == pytest.approx(0.7)
+        assert iso["cuadricula"] is False
+        assert iso["marcas_centrado"] is False
         assert marco["x"] == pytest.approx(20.0)
         assert marco["y"] == pytest.approx(10.0)
         assert marco["w"] == pytest.approx(lay.page_w - 30.0)
         assert marco["h"] == pytest.approx(lay.page_h - 20.0)
-        assert iso["marco_mm"] == pytest.approx(0.7)
 
         tb = _rect(iso["bloque_titulo"])
         assert tb["x1"] == pytest.approx(marco["x"] + marco["w"])
@@ -204,6 +208,20 @@ class TestIsoGeometry:
                 assert my1 - my0 > 0.30 * lay.page_h
 
 
+def test_iso_chrome_is_monochrome():
+    lay = Layout.cargar("iso-norm", "A4")
+    plano = CartoMap(
+        layout="iso-norm",
+        estilo=Estilo(color_corporativo="#C8672F", color_acento="#E6A15A"),
+    )
+    estilo = plano._estilo_para_layout(lay)
+    assert estilo.color_corporativo == "#111111"
+    assert estilo.color_acento == "#111111"
+    assert estilo.color_marcador == "#1A1A1A"
+    assert estilo.color_papel == "#FFFFFF"
+    assert estilo.sombra_placa is False
+
+
 def test_iso_render_smoke(hacer_tiff, tmp_path):
     datos = np.linspace(0, 100, 32 * 32, dtype="float32").reshape(32, 32)
     ruta = hacer_tiff(datos, (431000, 4093000, 432000, 4094000))
@@ -227,8 +245,6 @@ def test_iso_render_smoke(hacer_tiff, tmp_path):
     for layout, orientacion in (
         ("iso-norm", "horizontal"),
         ("iso-norm", "vertical"),
-        ("iso-poster", "horizontal"),
-        ("iso-poster", "vertical"),
     ):
         salida = tmp_path / f"{layout}_{orientacion}.png"
         plano = CartoMap(
