@@ -56,12 +56,11 @@ uv run python examples/basic/ejemplo_geometria.py
 - `gallery/generate_dist_gallery.py` renders the English product showcase
   suite for Esparraguera (location/TRI/accumulation zones plus ISO-norm TRI,
   horizontal and vertical, corporate `#BF935E`, PNG only) to
-  `examples/output_dist/` using `docs/assets/logo.*`.
+  `examples/output_dist/` using `assets/logo.png`.
 - `gallery/generate_slope_gallery.py` renders the English Esparraguera slope
   suite (five classes: 0-15, 15-30, 30-45, 45-60 and >60 %, clipped to the
   MUP geometry mask, turbo ramp, 10 m DEM) in normalized, poster and iso-norm
   models, horizontal and vertical, to `examples/output_dist/`.
-  Published PNG copies live in `docs/assets/img/`.
 
 ```bash
 uv run python examples/gallery/generate_gallery.py
