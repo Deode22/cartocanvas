@@ -4,11 +4,16 @@
 CartoCanvas is a pure-Python layout engine that turns rasters, vector geometries and base maps into complete A4/A3 map sheets as vector PDF and high-resolution PNG, without ArcPy or PyQGIS.
 
 [![PyPI](https://img.shields.io/pypi/v/cartocanvas.svg?style=flat-square&labelColor=18191A)](https://pypi.org/project/cartocanvas/)
+[![Docs](https://img.shields.io/badge/docs-cartocanvas.nemoralis.dev-BF935E?style=flat-square&labelColor=18191A)](https://cartocanvas.nemoralis.dev)
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-3776AB?style=flat-square&labelColor=18191A&logo=python&logoColor=white)](https://www.python.org/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-22C55E?style=flat-square&labelColor=18191A)](https://github.com/Deode22/cartocanvas/blob/master/LICENSE)
 [![CI](https://img.shields.io/github/actions/workflow/status/Deode22/cartocanvas/ci.yml?branch=master&style=flat-square&labelColor=18191A&label=CI)](https://github.com/Deode22/cartocanvas/actions/workflows/ci.yml)
 
 <img src="https://raw.githubusercontent.com/Deode22/cartocanvas/master/assets/readme/preview.jpg" alt="CartoCanvas ISO 5457/7200 map sheet generated in Python" width="100%">
+
+## Documentation
+
+Full guides, layout diagrams, API reference and examples live at [cartocanvas.nemoralis.dev](https://cartocanvas.nemoralis.dev).
 
 ## Why CartoCanvas
 

@@ -55,7 +55,8 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/Deode22/cartocanvas"
+Homepage = "https://cartocanvas.nemoralis.dev"
+Documentation = "https://cartocanvas.nemoralis.dev"
 Repository = "https://github.com/Deode22/cartocanvas"
 Issues = "https://github.com/Deode22/cartocanvas/issues"
 Changelog = "https://github.com/Deode22/cartocanvas/blob/master/CHANGELOG.md"

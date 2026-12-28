@@ -1,5 +1,7 @@
 # CartoCanvas examples
 
+Full library documentation is available at [cartocanvas.nemoralis.dev](https://cartocanvas.nemoralis.dev).
+
 Everything runnable lives here, with all sample data in one place:
 
 ```text
