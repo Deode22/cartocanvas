@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-28
+
+### Changed
+- Hosted documentation site published at
+  `https://cartocanvas.nemoralis.dev`. README badges and links,
+  `examples/README.md`, package metadata (`Homepage` / `Documentation`) and
+  the MkDocs configuration now point to the site.
+
 ## [0.3.0] - 2026-12-27
 
 ### Changed
